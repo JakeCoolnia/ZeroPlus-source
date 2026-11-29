@@ -3,7 +3,7 @@ import {
   Activity, ArrowRight, BatteryWarning, ClipboardCopy, Gamepad2, Gauge, Globe, HeartPulse, Lightbulb, LifeBuoy, Power, RefreshCw, Router, ScrollText,
   Smartphone, Stethoscope, Trash2, TriangleAlert, Unplug, WifiOff, Wifi, Wrench, Zap,
 } from 'lucide-react';
-import { useAction, useApp, useDevices, useEeros, useGuard, useNetwork, useSupport, useUpdates, useUsage24h } from '../../state';
+import { useAction, useAlive, useApp, useDevices, useEeros, useGuard, useNetwork, useSupport, useUpdates, useUsage24h } from '../../state';
 import { appApi, eero, isDesktop, type ApiLogEntry, type NetcheckResult } from '../../lib/api';
 import { deviceName, isOnline, signalBars, speedValue, timeAgo } from '../../lib/format';
 import { Badge, Button, Card, Empty, KV, PageHeader, Select, SettingRow, StatusDot, cx } from '../../components/ui';
@@ -33,6 +33,7 @@ function useDiagnostics() {
   const [symptom, setSymptom] = useState('connection_drops');
   const [result, setResult] = useState<any>(null);
   const [running, setRunning] = useState(false);
+  const alive = useAlive();
   useEffect(() => { if (nid) eero.diagnostics(nid).then(setResult).catch(() => {}); }, [nid]);
   const run = async (s = symptom) => {
     setSymptom(s);
@@ -42,6 +43,7 @@ function useDiagnostics() {
       let r: any = null;
       for (let i = 0; i < 30; i++) {
         await new Promise((res) => setTimeout(res, 3000));
+        if (!alive.current) return; // page closed: stop polling
         r = await eero.diagnostics(nid!);
         if (!PENDING.test(String(r?.status ?? ''))) break;
       }

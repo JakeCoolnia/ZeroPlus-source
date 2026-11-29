@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Cable, Info, Lightbulb, LightbulbOff, Locate, MapPin, Power, Router, Trash2, Wifi } from 'lucide-react';
-import { useAction, useApp, useDevices, useEeros, useGuard } from '../state';
+import { useAction, useAlive, useApp, useDevices, useEeros, useGuard } from '../state';
 import { eero, eeroMore, list } from '../lib/api';
 import { TypedConfirm } from './settings/Account';
 import { useQuery } from '../lib/query';
@@ -42,6 +42,7 @@ function EeroManage({ e }: { e: any }) {
 function PlacementTest({ e }: { e: any }) {
   const { nid, toast } = useApp();
   const [state, setState] = useState<{ running: boolean; rating?: string | null; advice?: string | null; status?: string; empty?: boolean }>({ running: false });
+  const alive = useAlive();
   const pending = (r: any) => /^(running|in_progress|pending|started|queued|testing)$/i.test(String(r?.status ?? ''));
   const pick = (r: any) => ({ rating: r?.rating ?? r?.placement_rating ?? r?.result?.rating ?? null, advice: r?.advice ?? r?.recommendation ?? r?.result?.recommendation ?? null, status: r?.status });
   const runIt = async () => {
@@ -50,6 +51,7 @@ function PlacementTest({ e }: { e: any }) {
       let r: any = await eeroMore.startPlacementTest(nid!, e);
       for (let i = 0; i < 20 && (pending(r) || (!r?.rating && !r?.placement_rating && !r?.result)); i++) {
         await new Promise((res) => setTimeout(res, 3000));
+        if (!alive.current) return; // panel closed: stop polling
         r = await eeroMore.placementResult(nid!, e);
         if (!pending(r) && (r?.rating || r?.placement_rating || r?.result || r?.status)) break;
       }

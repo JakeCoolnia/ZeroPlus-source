@@ -64,8 +64,9 @@ class Monitor {
 
   start() {
     if (this.timer) return;
-    setTimeout(() => this.tick(), 20_000);
-    this.timer = setInterval(() => this.tick(), POLL_MS);
+    const run = () => this.tick().catch((e) => console.warn('[monitor]', e?.message));
+    setTimeout(run, 20_000);
+    this.timer = setInterval(run, POLL_MS);
   }
 
   async networkId(prefs) {
@@ -93,7 +94,7 @@ class Monitor {
     state.internetUp = up;
 
     clearTimeout(this.fastTimer);
-    if (!up) this.fastTimer = setTimeout(() => this.tick(), FAST_POLL_MS);
+    if (!up) this.fastTimer = setTimeout(() => this.tick().catch(() => {}), FAST_POLL_MS);
   }
 
   /** An outage left open while Zero+ wasn't running is closed at the last time it checked. */
@@ -113,8 +114,10 @@ class Monitor {
     const watched = Array.isArray(prefs.watched) ? prefs.watched : [];
     this.running = true;
     let state = this.store.getMonitorState();
-    this.closeStaleOutage(state);
     try {
+      // Inside the try: if anything here throws, `running` must still be reset below,
+      // or the monitor would stop for good.
+      this.closeStaleOutage(state);
       const nid = await this.networkId(prefs);
       if (!nid) return;
       const N = `/2.2/networks/${nid}`;
@@ -201,7 +204,7 @@ class Monitor {
       }
     } finally {
       state.lastCheck = Date.now();
-      this.store.setMonitorState(state);
+      try { this.store.setMonitorState(state); } catch (e) { console.warn('[monitor] could not save state:', e?.message); }
       this.running = false;
     }
   }

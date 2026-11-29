@@ -5,6 +5,9 @@ interface Entry { data?: any; error?: any; promise?: Promise<any>; ts: number }
 const cache = new Map<string, Entry>();
 const fns = new Map<string, () => Promise<any>>();
 const subs = new Map<string, Set<() => void>>();
+// Bumped by clearCache (sign-out, demo/live switch): replies to requests made before then are dropped,
+// so a slow answer can't put the previous session's data back into the cache.
+let generation = 0;
 
 function notify(key: string) {
   subs.get(key)?.forEach((fn) => fn());
@@ -15,12 +18,13 @@ function load(key: string) {
   if (!fn) return;
   const entry = cache.get(key) ?? { ts: 0 };
   if (entry.promise) return entry.promise;
+  const gen = generation;
   const promise = fn()
     .then((data) => {
-      cache.set(key, { data, ts: Date.now() });
+      if (gen === generation) cache.set(key, { data, ts: Date.now() });
     })
     .catch((error) => {
-      cache.set(key, { data: entry.data, error, ts: Date.now() });
+      if (gen === generation) cache.set(key, { data: entry.data, error, ts: Date.now() });
     })
     .finally(() => notify(key));
   cache.set(key, { ...entry, promise });
@@ -66,26 +70,23 @@ export function useQuery<T = any>(key: string | null, fn: () => Promise<T>) {
   };
 }
 
-/** Re-fetch every active query whose key starts with prefix; drop inactive ones. */
+/**
+ * Re-fetch every active query under a key prefix ("net:123" covers "net:123:…" but not
+ * "net:1234:…"); drop inactive ones.
+ */
 export function invalidate(prefix: string) {
   const jobs: Promise<any>[] = [];
+  const under = prefix.endsWith(':') ? prefix : `${prefix}:`;
   for (const key of [...cache.keys()]) {
-    if (!key.startsWith(prefix)) continue;
+    if (key !== prefix && !key.startsWith(under)) continue;
     if (subs.get(key)?.size) jobs.push(load(key) ?? Promise.resolve());
     else cache.delete(key);
   }
   return Promise.all(jobs);
 }
 
-/** Optimistically patch cached data. */
-export function mutateCache<T>(key: string, fn: (prev: T) => T) {
-  const e = cache.get(key);
-  if (!e || e.data === undefined) return;
-  cache.set(key, { ...e, data: fn(e.data) });
-  notify(key);
-}
-
 export function clearCache() {
+  generation++;
   cache.clear();
   subs.forEach((_s, k) => notify(k));
 }

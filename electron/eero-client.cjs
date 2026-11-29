@@ -100,7 +100,15 @@ class EeroClient {
       this.record({ method, path, status: 0, ms, error: 'network' });
       throw new EeroError('Could not reach the eero cloud. Check your internet connection.', 0, 'network');
     }
-    const text = await res.text();
+    // The timeout can also fire while the body is still arriving; report that as a network
+    // problem too, so callers (and the outage check) treat it the same way.
+    let text;
+    try {
+      text = await res.text();
+    } catch {
+      this.record({ method, path, status: 0, ms: Math.round(performance.now() - started), error: 'network' });
+      throw new EeroError('Could not reach the eero cloud. Check your internet connection.', 0, 'network');
+    }
     let json = null;
     try { json = text ? JSON.parse(text) : null; } catch { /* non-JSON body */ }
     const ms = Math.round(performance.now() - started);

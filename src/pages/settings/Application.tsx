@@ -13,11 +13,20 @@ export default function Application() {
   const { prefs, updatePrefs, toast, signOut, account, mode } = useApp();
   // The colour picker fires continuously while dragging: preview live, save once it settles.
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(saveTimer.current), []);
+  const pendingHex = useRef<string | null>(null);
+  const saveCustom = () => {
+    clearTimeout(saveTimer.current);
+    if (pendingHex.current) updatePrefs({ accent: 'custom', accentCustom: pendingHex.current });
+    pendingHex.current = null;
+  };
+  // Leaving the page straight after picking a colour still saves it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => saveCustom, []);
   const setCustom = (hex: string) => {
     applyTheme(prefs.theme, 'custom', hex);
+    pendingHex.current = hex;
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => updatePrefs({ accent: 'custom', accentCustom: hex }), 350);
+    saveTimer.current = setTimeout(saveCustom, 350);
   };
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [showNews, setShowNews] = useState(false);

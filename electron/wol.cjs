@@ -42,9 +42,15 @@ function wakeOnLan(mac) {
     const done = () => { if (--pending === 0) { sock.close(); sent ? resolve({ sent }) : reject(new Error('Couldn’t send the wake-up signal on this network.')); } };
     sock.on('error', (e) => { try { sock.close(); } catch { /* closed */ } reject(e); });
     sock.bind(() => {
-      sock.setBroadcast(true);
-      for (const addr of targets) {
-        for (const port of [9, 7]) sock.send(packet, port, addr, (err) => { if (!err) sent++; done(); });
+      try {
+        sock.setBroadcast(true);
+        for (const addr of targets) {
+          for (const port of [9, 7]) sock.send(packet, port, addr, (err) => { if (!err) sent++; done(); });
+        }
+      } catch (e) {
+        // A throw here would otherwise escape as an uncaught exception in the main process.
+        try { sock.close(); } catch { /* closed */ }
+        reject(e);
       }
     });
   });

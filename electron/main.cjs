@@ -166,10 +166,18 @@ function showWindow(page) {
   if (page) win.webContents.send('app:navigate', page);
 }
 
+// Notifications are kept referenced until they close: if one is garbage-collected while it's
+// still on screen, clicking it does nothing. The cap stops the set growing without limit.
+const liveNotifications = new Set();
 function notify(title, body, page) {
   if (!Notification.isSupported()) return;
   const n = new Notification({ title, body, icon: appIcon, silent: false });
-  n.on('click', () => showWindow(page));
+  const drop = () => liveNotifications.delete(n);
+  n.on('click', () => { drop(); showWindow(page); });
+  n.on('close', drop);
+  n.on('failed', drop);
+  liveNotifications.add(n);
+  if (liveNotifications.size > 20) liveNotifications.delete(liveNotifications.values().next().value);
   n.show();
 }
 
@@ -182,7 +190,7 @@ function createTray() {
     { label: 'Devices', click: () => showWindow('devices') },
     { label: 'Network map', click: () => showWindow('map') },
     { type: 'separator' },
-    { label: 'Check network now', click: () => monitor.tick() },
+    { label: 'Check network now', click: () => monitor.tick().catch(() => {}) },
     { type: 'separator' },
     { label: 'Quit Zero+', click: () => { quitting = true; app.quit(); } },
   ]);
@@ -231,7 +239,7 @@ const monitor = new Monitor({ client, store, notify });
 // ---------- Updater ----------
 function sendUpdater(status, extra = {}) {
   updaterState = { status, ...extra, at: new Date().toISOString() };
-  win?.webContents.send('updater:event', updaterState);
+  if (win && !win.isDestroyed()) win.webContents.send('updater:event', updaterState);
 }
 
 function applyUpdaterPrefs() {
@@ -246,9 +254,11 @@ function setupUpdater() {
   if (!UPDATES_CONFIGURED) return;
   applyUpdaterPrefs();
   autoUpdater.on('checking-for-update', () => sendUpdater('checking'));
-  autoUpdater.on('update-available', (info) =>
-    sendUpdater('available', { version: info.version, releaseDate: info.releaseDate, releaseNotes: info.releaseNotes || null }),
-  );
+  autoUpdater.on('update-available', (info) => {
+    sendUpdater('available', { version: info.version, releaseDate: info.releaseDate, releaseNotes: info.releaseNotes || null });
+    // Without background downloads, still say when there's something new.
+    if (!autoUpdater.autoDownload) notifyOnce(`available:${info.version}`, `Zero+ ${info.version} is available`, 'Open Settings → Application to download it.');
+  });
   autoUpdater.on('update-not-available', (info) => sendUpdater('none', { version: info?.version }));
   autoUpdater.on('download-progress', (p) =>
     sendUpdater('downloading', { percent: p.percent, bytesPerSecond: p.bytesPerSecond, transferred: p.transferred, total: p.total }),
@@ -258,10 +268,6 @@ function setupUpdater() {
     notifyOnce(`ready:${info.version}`, `Zero+ ${info.version} is ready`, 'It installs the next time Zero+ restarts. Click to restart now from Settings → Application.');
   });
   autoUpdater.on('error', (err) => sendUpdater('error', { message: err?.message || 'Update failed' }));
-  // Without background downloads, still say when there's something new.
-  autoUpdater.on('update-available', (info) => {
-    if (!autoUpdater.autoDownload) notifyOnce(`available:${info.version}`, `Zero+ ${info.version} is available`, 'Open Settings → Application to download it.');
-  });
 
   // Check soon after launch, then every 4 hours. The setting is read each time, so turning
   // automatic checks on or off takes effect without restarting.
@@ -357,7 +363,7 @@ function registerIpc() {
   });
   const HEX = /^#[0-9a-f]{6}$/i;
   handle('app:setTitleBar', (color, symbol) => {
-    if (!win || process.platform !== 'win32' || !HEX.test(String(color)) || !HEX.test(String(symbol))) return false;
+    if (!win || win.isDestroyed() || process.platform !== 'win32' || !HEX.test(String(color)) || !HEX.test(String(symbol))) return false;
     win.setTitleBarOverlay({ color, symbolColor: symbol, height: 44 });
     win.setBackgroundColor(color);
     return true;

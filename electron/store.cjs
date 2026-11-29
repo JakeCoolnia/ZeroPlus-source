@@ -40,6 +40,13 @@ const DEFAULT_PREFS = {
 
 const file = (name) => path.join(app.getPath('userData'), name);
 const ensureDir = () => fs.mkdirSync(app.getPath('userData'), { recursive: true });
+/** Write via a temp file and rename, so a crash or power cut mid-write can't leave a half-written file. */
+function writeAtomic(f, data) {
+  ensureDir();
+  const tmp = `${f}.tmp`;
+  fs.writeFileSync(tmp, data);
+  fs.renameSync(tmp, f);
+}
 
 let tokenCache; // undefined = not loaded yet
 let persisted = false;
@@ -65,8 +72,7 @@ function setToken(token, persist = persisted) {
     persisted = false;
     return;
   }
-  ensureDir();
-  fs.writeFileSync(f, safeStorage.encryptString(token));
+  writeAtomic(f, safeStorage.encryptString(token));
   persisted = true;
 }
 
@@ -93,8 +99,7 @@ const ALLOWED_PREFS = new Set(Object.keys(DEFAULT_PREFS));
 function setPrefs(patch) {
   const next = getPrefs();
   for (const [k, v] of Object.entries(patch || {})) if (ALLOWED_PREFS.has(k)) next[k] = v;
-  ensureDir();
-  fs.writeFileSync(file('prefs.json'), JSON.stringify(next, null, 2));
+  writeAtomic(file('prefs.json'), JSON.stringify(next, null, 2));
   prefsCache = next;
   return { ...next };
 }
@@ -104,8 +109,7 @@ function getMonitorState() {
   try { return JSON.parse(fs.readFileSync(file('monitor.json'), 'utf8')); } catch { return {}; }
 }
 function setMonitorState(state) {
-  ensureDir();
-  fs.writeFileSync(file('monitor.json'), JSON.stringify(state));
+  writeAtomic(file('monitor.json'), JSON.stringify(state));
 }
 
 /** Internet outages seen by the monitor: [{ start, end|null, detectedBy, approx? }], newest last. */
@@ -119,8 +123,7 @@ function getOutages() {
   }
 }
 function setOutages(list) {
-  ensureDir();
-  fs.writeFileSync(file('outages.json'), JSON.stringify(list.slice(-MAX_OUTAGES)));
+  writeAtomic(file('outages.json'), JSON.stringify(list.slice(-MAX_OUTAGES)));
 }
 function clearOutages() {
   try { fs.unlinkSync(file('outages.json')); } catch { /* none */ }

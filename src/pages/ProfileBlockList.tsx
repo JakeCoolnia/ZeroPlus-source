@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ban, CircleCheck, ClipboardCopy, Download, FileUp, ListPlus, Search, Square, Trash2 } from 'lucide-react';
 import { useApp } from '../state';
 import { appApi, eeroMore } from '../lib/api';
@@ -38,6 +38,8 @@ export default function ProfileBlockList({ profile, profiles, onClose, initialLi
   const [targets, setTargets] = useState<Set<string>>(new Set([profile.url]));
   const [job, setJob] = useState<Job | null>(null);
   const stopRef = useRef(false);
+  // Closing the page mid-job stops it after the current domain instead of carrying on unseen.
+  useEffect(() => () => { stopRef.current = true; }, []);
   const fileRef = useRef<HTMLInputElement>(null);
   const c = COPY[list];
   const other: ListKind = list === 'blocked' ? 'allowed' : 'blocked';

@@ -78,8 +78,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
+  // Only one confirm dialog at a time: a newer one cancels the one it replaces, so the
+  // earlier caller isn't left waiting forever.
+  const confirmRef = useRef<((v: boolean) => void) | null>(null);
   const confirm = useCallback(
-    (o: ConfirmOptions) => new Promise<boolean>((resolve) => setConfirmState({ ...o, resolve })),
+    (o: ConfirmOptions) => new Promise<boolean>((resolve) => {
+      confirmRef.current?.(false);
+      confirmRef.current = resolve;
+      setConfirmState({ ...o, resolve });
+    }),
     [],
   );
 
@@ -140,8 +147,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAuth('signedOut');
   }, []);
 
+  // Several requests can fail with 401 at once; sign out (and say so) only once.
+  const authRef = useRef(authState);
+  authRef.current = authState;
   useEffect(() => {
     const onExpired = () => {
+      if (authRef.current !== 'signedIn') return;
+      authRef.current = 'signedOut';
       toast('Your eero session expired. Please sign in again.', 'bad');
       signOut();
     };
@@ -224,7 +236,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const ui = useMemo<UiCtx>(() => ({
     toasts, dismissToast, lastRefresh,
     confirmState: confirmState
-      ? { ...confirmState, resolve: (v: boolean) => { confirmState.resolve(v); setConfirmState(null); } }
+      ? { ...confirmState, resolve: (v: boolean) => {
+        if (confirmRef.current === confirmState.resolve) confirmRef.current = null;
+        confirmState.resolve(v);
+        setConfirmState(null);
+      } }
       : null,
   }), [toasts, dismissToast, lastRefresh, confirmState]);
   return (
@@ -297,6 +313,16 @@ export function useAction() {
     [toast, nid],
   );
   return { run, busy };
+}
+
+/** A ref that turns false when the component unmounts, so polling loops know to stop. */
+export function useAlive() {
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+  return alive;
 }
 
 /** Confirm a dangerous action, honoring the "confirm dangerous actions" preference. */
