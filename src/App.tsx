@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Activity, AppWindow, ArchiveRestore, ArrowLeftRight, Bell, Check, ChevronDown, CircleAlert, Globe, Info, LayoutDashboard, Loader2, LogOut,
   RefreshCw, Router, Share2, Signal, SlidersHorizontal, Smartphone, UserRound, UserRoundCog, Users, Wifi, Wrench, X,
@@ -10,26 +10,49 @@ import { recordSignals } from './lib/signalHistory';
 import { timeAgo } from './lib/format';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
-import Internet from './pages/Internet';
-import Eeros from './pages/Eeros';
 import Devices from './pages/Devices';
-import Profiles from './pages/Profiles';
-import SignalPage from './pages/Signal';
-import ActivityPage from './pages/Activity';
-import WifiNetwork from './pages/settings/WifiNetwork';
-import GuestNetwork from './pages/settings/GuestNetwork';
-import AdvancedNetwork from './pages/settings/AdvancedNetwork';
-import Reservations from './pages/settings/Reservations';
-import UpdatesAdmins from './pages/settings/UpdatesAdmins';
-import Troubleshooting from './pages/settings/Troubleshooting';
-import Application from './pages/settings/Application';
 import Account, { ALERT_LABELS, alertKeys } from './pages/settings/Account';
-import Backup from './pages/settings/Backup';
-import NetworkMap from './pages/NetworkMap';
+
+/**
+ * Most pages load on demand, so Zero+ starts with less to read. They're fetched in the
+ * background right after startup, so moving between pages is still instant.
+ */
+const PAGES = {
+  internet: () => import('./pages/Internet'),
+  eeros: () => import('./pages/Eeros'),
+  profiles: () => import('./pages/Profiles'),
+  signal: () => import('./pages/Signal'),
+  activity: () => import('./pages/Activity'),
+  map: () => import('./pages/NetworkMap'),
+  wifi: () => import('./pages/settings/WifiNetwork'),
+  guest: () => import('./pages/settings/GuestNetwork'),
+  advanced: () => import('./pages/settings/AdvancedNetwork'),
+  reservations: () => import('./pages/settings/Reservations'),
+  updates: () => import('./pages/settings/UpdatesAdmins'),
+  backup: () => import('./pages/settings/Backup'),
+  troubleshooting: () => import('./pages/settings/Troubleshooting'),
+  application: () => import('./pages/settings/Application'),
+};
+const Internet = lazy(PAGES.internet);
+const Eeros = lazy(PAGES.eeros);
+const Profiles = lazy(PAGES.profiles);
+const SignalPage = lazy(PAGES.signal);
+const ActivityPage = lazy(PAGES.activity);
+const NetworkMap = lazy(PAGES.map);
+const WifiNetwork = lazy(PAGES.wifi);
+const GuestNetwork = lazy(PAGES.guest);
+const AdvancedNetwork = lazy(PAGES.advanced);
+const Reservations = lazy(PAGES.reservations);
+const UpdatesAdmins = lazy(PAGES.updates);
+const Backup = lazy(PAGES.backup);
+const Troubleshooting = lazy(PAGES.troubleshooting);
+const Application = lazy(PAGES.application);
+const preloadPages = () => { for (const load of Object.values(PAGES)) load().catch(() => {}); };
 import { BrandMark } from './components/BrandMark';
 import { WhatsNewOnLaunch } from './components/WhatsNew';
 import { PageErrorBoundary } from './components/ErrorBoundary';
 import { QuickSearch, QuickSearchButton } from './components/QuickSearch';
+import { OfflineBanner } from './components/Offline';
 
 export const NAV = [
   {
@@ -84,6 +107,11 @@ function Shell() {
   const [spinning, setSpinning] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   useEffect(() => { contentRef.current?.scrollTo({ top: 0 }); }, [page]);
+  // Fetch the other pages once the first one is on screen.
+  useEffect(() => {
+    const id = window.requestIdleCallback(preloadPages, { timeout: 3000 });
+    return () => window.cancelIdleCallback(id);
+  }, []);
 
   return (
     <div className="shell">
@@ -101,7 +129,10 @@ function Shell() {
           </div>
         </header>
         <div className="content" ref={contentRef}>
-          <PageErrorBoundary key={current.id} page={current.label}><Page /></PageErrorBoundary>
+          <OfflineBanner />
+          <PageErrorBoundary key={current.id} page={current.label}>
+            <Suspense fallback={<div className="page"><Skeleton h={34} w={260} /><div className="mt-16"><Skeleton h={220} /></div></div>}><Page /></Suspense>
+          </PageErrorBoundary>
         </div>
       </main>
       <WhatsNewOnLaunch />

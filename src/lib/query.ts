@@ -9,6 +9,38 @@ const subs = new Map<string, Set<() => void>>();
 // so a slow answer can't put the previous session's data back into the cache.
 let generation = 0;
 
+/**
+ * Last-known data, kept between launches for the main lists (network, eeros, devices, profiles)
+ * of a real network, so pages show something straight away while fresh data loads, and still
+ * show it when eero's servers can't be reached. Cleared on sign-out.
+ */
+const SAVE_PREFIX = 'zeroplus.data.';
+const SAVED = /^net:[^:]+:live:(network|eeros|devices|profiles)$/;
+let newestData = 0;
+/** When the newest data on screen was fetched (0 = nothing yet). */
+export const lastDataAt = () => newestData;
+
+function saveData(key: string, data: unknown, at: number) {
+  if (!SAVED.test(key)) return;
+  try {
+    const json = JSON.stringify({ at, data });
+    if (json.length < 1_500_000) localStorage.setItem(SAVE_PREFIX + key, json);
+  } catch { /* storage full or unavailable: not important */ }
+}
+function savedData(key: string): { at: number; data: any } | null {
+  if (!SAVED.test(key)) return null;
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVE_PREFIX + key) ?? 'null');
+    return v && typeof v.at === 'number' ? v : null;
+  } catch { return null; }
+}
+/** Forget the saved data (sign-out). */
+export function clearSavedData() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(SAVE_PREFIX)) localStorage.removeItem(k);
+  } catch { /* ignore */ }
+}
+
 function notify(key: string) {
   subs.get(key)?.forEach((fn) => fn());
 }
@@ -21,7 +53,11 @@ function load(key: string) {
   const gen = generation;
   const promise = fn()
     .then((data) => {
-      if (gen === generation) cache.set(key, { data, ts: Date.now() });
+      if (gen !== generation) return;
+      const now = Date.now();
+      cache.set(key, { data, ts: now });
+      newestData = Math.max(newestData, now);
+      saveData(key, data, now);
     })
     .catch((error) => {
       if (gen === generation) cache.set(key, { data: entry.data, error, ts: Date.now() });
@@ -38,6 +74,11 @@ export function useQuery<T = any>(key: string | null, fn: () => Promise<T>) {
   const fnRef = useRef(fn);
   fnRef.current = fn;
   if (key && !fns.has(key)) fns.set(key, () => fnRef.current());
+  // Show last-known data in the very first render (marked old, so it refreshes right away).
+  if (key && !cache.has(key)) {
+    const saved = savedData(key);
+    if (saved) { cache.set(key, { data: saved.data, ts: 0 }); newestData = Math.max(newestData, saved.at); }
+  }
 
   useEffect(() => {
     if (!key) return;
@@ -87,6 +128,7 @@ export function invalidate(prefix: string) {
 
 export function clearCache() {
   generation++;
+  newestData = 0;
   cache.clear();
   subs.forEach((_s, k) => notify(k));
 }

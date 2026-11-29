@@ -25,6 +25,8 @@
 const { execFile } = require('child_process');
 
 const POLL_MS = 2 * 60 * 1000;
+const BATTERY_POLL_MS = 5 * 60 * 1000; // slower on a laptop running on battery
+const SHARE_MS = 55 * 1000; // reuse eero data the window fetched in the last minute (and the window reuses ours)
 const FAST_POLL_MS = 30 * 1000;
 const CAP_EVERY_MS = 60 * 60 * 1000;
 const STALE_MS = 10 * 60 * 1000;
@@ -84,23 +86,48 @@ function ping(ip) {
 }
 
 class Monitor {
-  constructor({ client, store, notify, onStatus }) {
+  constructor({ client, store, notify, onStatus, onBattery }) {
     this.client = client;
     this.store = store;
     this.notify = notify; // (title, body, page?) => void
     this.onStatus = onStatus; // (problem: string | null) => void, for the tray icon
+    this.onBattery = onBattery ?? (() => false); // () => boolean
+    this.pendingAlerts = [];
+    this.paused = false;
+    this.lastPrune = 0;
     this.timer = null;
     this.fastTimer = null;
     this.lastCap = 0;
     this.running = false;
   }
 
+  /** Checks every 2 minutes (5 on battery), starting 20 seconds after launch. */
   start() {
-    if (this.timer) return;
-    const run = () => this.tick().catch((e) => console.warn('[monitor]', e?.message));
-    setTimeout(run, 20_000);
-    this.timer = setInterval(run, POLL_MS);
+    if (this.started) return;
+    this.started = true;
+    this.schedule(20_000);
   }
+
+  schedule(ms) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(async () => {
+      if (!this.paused) await this.tick().catch((e) => console.warn('[monitor]', e?.message));
+      this.schedule(this.interval());
+    }, ms);
+  }
+
+  interval() {
+    try { return this.onBattery() ? BATTERY_POLL_MS : POLL_MS; } catch { return POLL_MS; }
+  }
+
+  /** Battery or mains power changed: use the new rhythm from now. */
+  reschedule() { if (this.started && !this.paused) this.schedule(this.interval()); }
+
+  /** The PC is going to sleep: no checks until it wakes. */
+  pause() { this.paused = true; clearTimeout(this.timer); clearTimeout(this.fastTimer); }
+
+  /** The PC woke up: check soon (once the network is back), then carry on as usual. */
+  resume(afterMs = 15_000) { this.paused = false; if (this.started) this.schedule(afterMs); }
 
   /**
    * Raise a network alert, unless alerts are off or it's quiet hours. `kind` is the alert's own
@@ -110,8 +137,20 @@ class Monitor {
     const own = { internet: 'alertInternet', eero: 'alertEeroOffline', device: 'alertNewDevice', presence: 'alertPresence', cap: 'alertDataCap' }[kind];
     if (!prefs.alertsEnabled || (own && !prefs[own])) return false;
     if (inQuietHours(prefs) && !(kind === 'internet' && prefs.quietAllowInternet)) return false;
-    this.notify(title, body, page);
+    if (kind === 'internet') this.notify(title, body, page);
+    else this.pendingAlerts.push({ title, body, page });
     return true;
+  }
+
+  /**
+   * Send the alerts collected during a check. A burst (e.g. everything reconnecting after a
+   * power cut) becomes one notification instead of a pile of them.
+   */
+  flushAlerts(netName = 'your network') {
+    const list = this.pendingAlerts.splice(0);
+    if (list.length <= 2) { for (const a of list) this.notify(a.title, a.body, a.page); return; }
+    const titles = list.map((a) => a.title);
+    this.notify(`${list.length} changes on ${netName}`, titles.slice(0, 4).join(' · ') + (titles.length > 4 ? ' …' : ''), list.every((a) => a.page === list[0].page) ? list[0].page : 'overview');
   }
 
   async networkId(prefs) {
@@ -139,7 +178,7 @@ class Monitor {
     state.internetUp = up;
 
     clearTimeout(this.fastTimer);
-    if (!up) this.fastTimer = setTimeout(() => this.tick().catch(() => {}), FAST_POLL_MS);
+    if (!up) this.fastTimer = setTimeout(() => { if (!this.paused) this.tick().catch(() => {}); }, FAST_POLL_MS);
   }
 
   /** An outage left open while Zero+ wasn't running is closed at the last time it checked. */
@@ -168,15 +207,17 @@ class Monitor {
       const nid = await this.networkId(prefs);
       if (!nid) return;
       const N = `/2.2/networks/${nid}`;
+      const share = { maxAge: SHARE_MS };
       const [net, eeros, devices] = await Promise.all([
-        this.client.request('GET', N),
-        this.client.request('GET', `${N}/eeros`).then(list),
-        this.client.request('GET', `${N}/devices`).then(list),
+        this.client.request('GET', N, share),
+        this.client.request('GET', `${N}/eeros`, share).then(list),
+        this.client.request('GET', `${N}/devices`, share).then(list),
       ]);
       const first = state.nid !== nid || !state.seeded;
       if (first) state = { nid, seeded: true, known: [], eeros: {}, internetUp: true, presence: {}, cap: {} };
       const alerts = prefs.alertsEnabled && !first;
       const netName = net?.nickname_label || net?.name || 'your network';
+      this.netName = netName;
       if (net?.gateway_ip) state.gatewayIp = net.gateway_ip;
 
       // Internet (eero answered, so its own view is the most reliable)
@@ -224,6 +265,8 @@ class Monitor {
       this.recordTimeline(devices, prevCheck);
       this.recordSpeed(net, state);
       await this.maybeSpeedTest(N, net, state, prefs);
+      // Trim old outages and speed results once a day.
+      if (Date.now() - this.lastPrune > 24 * 3600_000) { this.lastPrune = Date.now(); this.store.pruneHistory?.(prefs.historyDays); }
 
       // Data cap (hourly)
       if (prefs.capGB > 0 && prefs.alertsEnabled && prefs.alertDataCap && Date.now() - this.lastCap > CAP_EVERY_MS) {
@@ -258,6 +301,7 @@ class Monitor {
       state.lastCheck = Date.now();
       try { this.store.setMonitorState(state); } catch (e) { console.warn('[monitor] could not save state:', e?.message); }
       this.running = false;
+      this.flushAlerts(this.netName);
       this.reportStatus(state);
     }
   }
@@ -283,28 +327,34 @@ class Monitor {
     const stale = !!prevCheck && now - prevCheck > STALE_MS;
     const openSpan = (e) => (e.spans.length && e.spans[e.spans.length - 1][1] === null ? e.spans[e.spans.length - 1] : null);
     const seen = new Set();
+    let changed = false;
     for (const d of devices) {
       const k = macKey(d.mac);
       if (!k) continue;
       seen.add(k);
-      const e = (tl.devices[k] ??= { first: now, last: null, spans: [] });
-      e.name = nameOf(d);
+      if (!tl.devices[k]) { tl.devices[k] = { first: now, last: null, spans: [] }; changed = true; }
+      const e = tl.devices[k];
+      const name = nameOf(d);
+      if (e.name !== name) { e.name = name; changed = true; }
       let open = openSpan(e);
-      if (open && stale) { open[1] = prevCheck; open = null; }
+      if (open && stale) { open[1] = prevCheck; e.last = prevCheck; open = null; changed = true; }
+      // `last` = when it was last seen leaving; an open span means "online now".
       if (d.connected) {
-        if (!open) e.spans.push([now, null]);
-        e.last = now;
-      } else if (open) open[1] = now;
+        if (!open) { e.spans.push([now, null]); changed = true; }
+      } else if (open) { open[1] = now; e.last = now; changed = true; }
     }
     const cutoff = now - TIMELINE_DAYS * DAY;
     for (const [k, e] of Object.entries(tl.devices)) {
       // Devices missing from eero's list: close their open span (devices in the list were handled above).
       const open = openSpan(e);
-      if (open && !seen.has(k)) open[1] = stale ? prevCheck : now;
+      if (open && !seen.has(k)) { open[1] = stale ? prevCheck : now; e.last = open[1]; changed = true; }
+      const before = e.spans.length;
       e.spans = e.spans.filter(([, end]) => end === null || end >= cutoff).slice(-MAX_SPANS);
-      if (!e.spans.length && (e.last ?? e.first) < now - 3 * TIMELINE_DAYS * DAY) delete tl.devices[k];
+      if (e.spans.length !== before) changed = true;
+      if (!e.spans.length && (e.last ?? e.first) < now - 3 * TIMELINE_DAYS * DAY) { delete tl.devices[k]; changed = true; }
     }
-    this.store.writeJson('timeline.json', tl);
+    if (changed) this.store.writeJson('timeline.json', tl);
+    return changed;
   }
 
   /** Log eero's latest speed result once (eero's own history is short). */
@@ -333,4 +383,4 @@ class Monitor {
   }
 }
 
-module.exports = { Monitor, cycleStart, inQuietHours, mbps };
+module.exports = { Monitor, cycleStart, inQuietHours, mbps, anyReachable, ping };

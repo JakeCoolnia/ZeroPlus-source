@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  Activity, ArrowRight, BatteryWarning, ClipboardCopy, Gamepad2, Gauge, Globe, HeartPulse, Lightbulb, LifeBuoy, Power, RefreshCw, Router, ScrollText,
+  Activity, ArrowRight, BatteryWarning, Bug, ClipboardCopy, Gamepad2, Gauge, Globe, HeartPulse, Lightbulb, LifeBuoy, Power, RefreshCw, Router, ScrollText,
   Smartphone, Stethoscope, Trash2, TriangleAlert, Unplug, WifiOff, Wifi, Wrench, Zap,
 } from 'lucide-react';
 import { useAction, useAlive, useApp, useDevices, useEeros, useGuard, useNetwork, useSupport, useUpdates, useUsage24h } from '../../state';
@@ -181,10 +181,31 @@ export default function Troubleshooting() {
     accountNetworks: account?.networks?.count,
   }, null, 2);
 
+  /**
+   * Opens a new bug report on GitHub with the version, Windows and eero models filled in. The
+   * diagnostic report goes on the clipboard (not in the link) so you can check it before pasting.
+   */
+  const reportProblem = async () => {
+    const info = await appApi.info().catch(() => null);
+    const build = Number(String(info?.osRelease ?? '').split('.')[2]) || 0;
+    const q = new URLSearchParams({
+      template: 'bug_report.yml',
+      version: info?.version ?? '',
+      windows: build >= 22000 ? 'Windows 11' : build ? 'Windows 10' : 'Other',
+      eero: [...new Set((eeros ?? []).map((e: any) => e.model).filter(Boolean))].join(', '),
+    });
+    await appApi.copy(report()).catch(() => {});
+    await appApi.openExternal(`https://github.com/JakeCoolnia/ZeroPlus/issues/new?${q}`).catch(() => {});
+    toast('Your diagnostic report is copied. Paste it into the “Diagnostic report” box after checking it (it includes your network’s name).', 'info');
+  };
+
   return (
     <div className="page">
       <PageHeader title="Troubleshooting" subtitle="Find out what’s wrong and how to fix it"
-        actions={<Button icon={ClipboardCopy} onClick={async () => { await appApi.copy(report()); toast('Diagnostic report copied. Paste it into a support chat.', 'good'); }}>Copy diagnostic report</Button>} />
+        actions={<>
+          <Button icon={Bug} onClick={reportProblem}>Report a problem</Button>
+          <Button icon={ClipboardCopy} onClick={async () => { await appApi.copy(report()); toast('Diagnostic report copied. Paste it into a support chat.', 'good'); }}>Copy diagnostic report</Button>
+        </>} />
 
       {/* ---------- Health check ---------- */}
       <section className={cx('card ts-health', issues ? 'warn' : 'good')}>

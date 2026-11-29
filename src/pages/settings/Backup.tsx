@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { ArchiveRestore, Download, FileUp, ShieldCheck, Square, Upload } from 'lucide-react';
 import { useApp, useNetwork } from '../../state';
-import { bridge, eero, eeroMore, idFromUrl, list } from '../../lib/api';
+import { bridge, eero, eeroMore, getMode, idFromUrl, list, unwrap, type LocalBackup } from '../../lib/api';
 import { ApiError } from '../../lib/errors';
 import { invalidate } from '../../lib/query';
 import { Badge, Button, Card, Empty, KV, Meter, Notice, PageHeader } from '../../components/ui';
@@ -15,6 +15,19 @@ interface BackupFile {
   ipv6Rules: { deviceMac: string; port: string; protocol: string }[];
   profiles: { name: string; paused: boolean; deviceMacs: string[]; schedules: { name: string; days: string[]; start: string; end: string; enabled: boolean }[]; blocked: string[]; allowed: string[] }[];
   settings: Record<string, unknown>;
+  /** Zero+'s own history on this PC: device notes, the outage log and speed results (1.3 and later). */
+  zeroplus?: LocalBackup;
+}
+
+/** Notes, outages and speed results kept on this PC (desktop app with a real network only). */
+async function localHistory(): Promise<LocalBackup | undefined> {
+  if (getMode() === 'demo' || !bridge?.app.notes) return undefined;
+  const [notes, outages, speedLog] = await Promise.all([
+    unwrap(bridge.app.notes()).catch(() => ({})),
+    bridge.app.outages ? unwrap(bridge.app.outages()).catch(() => []) : [],
+    bridge.app.speedLog ? unwrap(bridge.app.speedLog()).catch(() => []) : [],
+  ]);
+  return { notes, outages, speedLog };
 }
 
 const mac = (m: any) => String(m ?? '').replace(/[:-]/g, '').toLowerCase();
@@ -22,11 +35,12 @@ const colonMac = (m: string) => m.replace(/(..)(?=.)/g, '$1:');
 const PACE_MS = 700;
 
 async function buildBackup(nid: string): Promise<BackupFile> {
-  const [net, reservations, forwards, pinholes, devices, profiles, wpa3] = await Promise.all([
+  const [net, reservations, forwards, pinholes, devices, profiles, wpa3, zeroplus] = await Promise.all([
     eero.network(nid), eero.reservations(nid), eero.forwards(nid), eeroMore.pinholes(nid).catch(() => []),
     eero.devices(nid),
     eero.profiles(nid), // real profiles only (eero's Unassigned group is left out)
     eero.wpa3PerBand(nid).catch(() => null),
+    localHistory(),
   ]);
   const macOfUrl = (url: string) => mac(devices.find((d) => d.url === url || idFromUrl(d.url) === idFromUrl(url))?.mac ?? idFromUrl(url));
   return {
@@ -50,6 +64,7 @@ async function buildBackup(nid: string): Promise<BackupFile> {
       dhcp: net?.dhcp ?? null, guest: net?.guest_network ? { enabled: net.guest_network.enabled, name: net.guest_network.name } : null,
       timezone: net?.timezone?.value ?? null,
     },
+    ...(zeroplus ? { zeroplus } : {}),
   };
 }
 
@@ -121,6 +136,15 @@ async function planRestore(nid: string, b: BackupFile): Promise<{ steps: Step[];
     const curAllowed = new Set<string>(current?.premium_dns?.advanced_content_filters?.allowed_list ?? []);
     for (const dom of p.blocked ?? []) if (!curBlocked.has(dom)) steps.push({ group: 'Blocked domains', label: `${p.name}: ${dom}`, run: async () => eeroMore.setProfileDomainBlocked(nid, dom, [await profileUrl(p.name)]) });
     for (const dom of p.allowed ?? []) if (!curAllowed.has(dom)) steps.push({ group: 'Allowed domains', label: `${p.name}: ${dom}`, run: async () => eeroMore.setProfileDomainAllowed(nid, dom, [await profileUrl(p.name)]) });
+  }
+  // Zero+'s own history: merged on this PC (nothing is sent to eero).
+  const z = b.zeroplus;
+  if (z && bridge?.app.importLocal && getMode() !== 'demo') {
+    const n = Object.keys(z.notes ?? {}).length, o = z.outages?.length ?? 0, sp = z.speedLog?.length ?? 0;
+    if (n + o + sp) steps.push({
+      group: 'Notes & history', label: `${n} device note${n === 1 ? '' : 's'}, ${o} outage${o === 1 ? '' : 's'} and ${sp} speed result${sp === 1 ? '' : 's'} (merged on this PC)`,
+      run: () => unwrap(bridge!.app.importLocal!(z)),
+    });
   }
   return { steps, skipped };
 }
@@ -225,6 +249,7 @@ export default function Backup() {
         <Card title="Back up" icon={Download} subtitle="Saves a .json file on this computer">
           <KV items={[
             ['Includes', 'IP reservations, port forwards, IPv6 rules, profiles (devices, schedules, block & allow lists)'],
+            ['From this PC', 'Your device notes, outage log and speed test history'],
             ['Also notes', 'Wi‑Fi, DNS, DHCP and guest settings, for reference'],
             ['Never includes', 'Passwords or your eero sign-in'],
           ]} />

@@ -23,6 +23,8 @@ const RETIRED_TOKEN = /^eero-web-/;
 const REFRESH_ERRORS = new Set(['error.session.refresh', 'error.session.invalid']);
 const PATH_RE = /^\/2\.\d\/[A-Za-z0-9_\-/.:%?=&+,]*$/;
 const LOG_LIMIT = 150;
+const CACHE_LIMIT = 60; // recent GET answers kept so the window and the background monitor can share them
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const FRIENDLY = {
   'error.login.invalid': 'That phone number or email is not linked to an eero account.',
@@ -62,6 +64,8 @@ class EeroClient {
     this.log = [];
     this.seq = 0;
     this.refreshing = null;
+    this.inflight = new Map(); // path → promise, so identical GETs at the same moment go out once
+    this.cache = new Map(); // path → { data, at }
   }
 
   record(entry) {
@@ -115,24 +119,67 @@ class EeroClient {
     this.record({ method, path, status: res.status, ms, error: res.ok ? null : json?.meta?.error || null });
     const cookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie().join(', ') : res.headers.get('set-cookie') || '';
     const cookieToken = cookies.match(COOKIE_TOKEN)?.[1] ?? null;
-    return { status: res.status, ok: res.ok, json, cookieToken };
+    return { status: res.status, ok: res.ok, json, cookieToken, retryAfter: res.headers.get('retry-after') };
   }
 
-  async request(method, path, { body, form } = {}) {
+  /**
+   * Retry politely: when eero says "too many requests" (429) or is briefly unavailable
+   * (502-504, GETs only), wait and try again; a dropped connection is retried once for GETs.
+   */
+  async rawRetry(method, path, opts) {
+    for (let attempt = 0; ; attempt++) {
+      let r;
+      try {
+        r = await this.raw(method, path, opts);
+      } catch (e) {
+        if (method !== 'GET' || e?.code !== 'network' || attempt >= 1) throw e;
+        await sleep(1500);
+        continue;
+      }
+      const retryable = r.status === 429 || (method === 'GET' && r.status >= 502 && r.status <= 504);
+      if (!retryable || attempt >= 2) return r;
+      const after = Number(r.retryAfter);
+      await sleep(Number.isFinite(after) && after > 0 ? Math.min(after * 1000, 10_000) : [1000, 3000][attempt]);
+    }
+  }
+
+  /**
+   * `maxAge` (GET only): reuse an answer for the same path from the last `maxAge` ms instead
+   * of asking eero again. Any change (POST/PUT/DELETE) clears these, so nothing stale is shown.
+   */
+  async request(method, path, { body, form, maxAge = 0 } = {}) {
     method = String(method || 'GET').toUpperCase();
     if (!['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) throw new EeroError('Unsupported method', 400, 'client');
     if (typeof path !== 'string' || !PATH_RE.test(path) || path.includes('..')) {
       throw new EeroError('Blocked request to an unexpected path', 400, 'client');
     }
+    if (method !== 'GET') {
+      this.cache.clear();
+      return this.send(method, path, { body, form });
+    }
+    const hit = this.cache.get(path);
+    if (hit && maxAge > 0 && Date.now() - hit.at <= Math.min(maxAge, 60_000)) return hit.data;
+    if (this.inflight.has(path)) return this.inflight.get(path);
+    const p = this.send(method, path, {}).then((data) => {
+      this.cache.delete(path);
+      this.cache.set(path, { data, at: Date.now() });
+      if (this.cache.size > CACHE_LIMIT) this.cache.delete(this.cache.keys().next().value);
+      return data;
+    }).finally(() => this.inflight.delete(path));
+    this.inflight.set(path, p);
+    return p;
+  }
+
+  async send(method, path, { body, form } = {}) {
     const token = this.getToken();
     if (!token) throw new EeroError('You are not signed in.', 401, 'auth.none');
 
-    let r = await this.raw(method, path, { body, form, token });
+    let r = await this.rawRetry(method, path, { body, form, token });
     if (r.status === 401 && REFRESH_ERRORS.has(r.json?.meta?.error)) {
       // Another request may already have refreshed the token while this one was in flight.
       if (this.getToken() === token) await this.refresh();
       else if (this.refreshing) await this.refreshing;
-      r = await this.raw(method, path, { body, form, token: this.getToken() });
+      r = await this.rawRetry(method, path, { body, form, token: this.getToken() });
     }
     if (r.status === 401) {
       this.setToken(null);
@@ -206,6 +253,7 @@ class EeroClient {
       this.pendingToken = null;
       throw new EeroError('eero returned a sign-in Zero+ can’t use. Please sign in again.', 400, 'auth.retired');
     }
+    this.cache.clear();
     this.setToken(session, remember);
     this.pendingToken = null;
     this.pendingIdentifier = null;
@@ -213,6 +261,7 @@ class EeroClient {
   }
 
   async logout() {
+    this.cache.clear();
     const token = this.getToken();
     this.setToken(null);
     if (token) {

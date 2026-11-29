@@ -30,6 +30,7 @@ const SETTINGS: { label: string; page: string; words: string }[] = [
   { label: 'Admins and invites', page: 'updates', words: 'admin invite owner transfer' },
   { label: 'Backup and restore', page: 'backup', words: 'backup restore export import' },
   { label: 'Health check and guides', page: 'troubleshooting', words: 'troubleshoot health slow drops fix help' },
+  { label: 'Report a problem with Zero+', page: 'troubleshooting', words: 'bug report issue github feedback' },
   { label: 'eero diagnostics', page: 'troubleshooting', words: 'diagnostics test' },
   { label: 'Theme and accent colour', page: 'application', words: 'theme dark light oled accent colour color appearance' },
   { label: 'Quiet hours', page: 'application', words: 'quiet hours night alerts do not disturb' },

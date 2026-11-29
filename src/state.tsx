@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { appApi, auth, bridge, eero, eeroMore, idFromUrl, list, setMode, getMode, type Prefs } from './lib/api';
-import { clearCache, invalidate, useQuery } from './lib/query';
+import { appApi, auth, bridge, eero, eeroMore, idFromUrl, list, setMode, getMode, withSharedData, type Prefs } from './lib/api';
+import { clearCache, clearSavedData, invalidate, useQuery } from './lib/query';
 import { resetDemo } from './lib/demo';
 import { applyTheme, onSystemThemeChange } from './lib/theme';
 import { resetNotes } from './lib/notes';
@@ -16,6 +16,7 @@ const DEFAULT_PREFS: Prefs = {
   keepInTray: true, startAtLogin: false, alertsEnabled: true, alertInternet: true, alertEeroOffline: true, alertNewDevice: true,
   alertPresence: true, alertDataCap: true, watched: [], capGB: 0, capResetDay: 1,
   quietHours: false, quietStart: '22:00', quietEnd: '07:00', quietAllowInternet: true, speedSchedule: 0,
+  historyDays: 90, hardwareAcceleration: true,
 };
 
 interface Ctx {
@@ -56,6 +57,9 @@ export const useApp = () => useContext(AppContext);
 export const useUi = () => useContext(UiContext);
 
 const readPage = () => {
+  // Opened from an alert: the page comes in the address (#devices), once.
+  const hash = location.hash.replace('#', '');
+  if (/^[a-z-]+$/.test(hash)) { history.replaceState(null, '', location.pathname + location.search); return hash; }
   try { return localStorage.getItem('meshdeck.page') || 'overview'; } catch { return 'overview'; }
 };
 
@@ -146,6 +150,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     resetDemo();
     clearCache();
+    clearSavedData();
     resetNotes();
     setAccount(null);
     setNidState(null);
@@ -206,7 +211,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (authState !== 'signedIn' || !nid || !prefs.refreshInterval) return;
     const t = setInterval(() => {
-      if (document.visibilityState === 'visible') refreshAll();
+      // Automatic refreshes may reuse what the background monitor fetched in the last minute.
+      if (document.visibilityState === 'visible') withSharedData(() => refreshAll());
     }, prefs.refreshInterval * 1000);
     return () => clearInterval(t);
   }, [authState, nid, prefs.refreshInterval, refreshAll]);

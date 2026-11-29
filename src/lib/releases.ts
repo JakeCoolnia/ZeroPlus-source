@@ -17,6 +17,24 @@ export const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'changed', 'fixed'];
 
 export const RELEASES: Release[] = [
   {
+    version: '1.3.0',
+    date: '2026-11-30',
+    headline: 'Lighter, faster and more secure',
+    changes: [
+      { kind: 'improved', title: 'Up-to-date security', detail: 'Zero+ now runs on the latest Electron (45), with current Chrome security fixes, and its program files are locked against tampering.' },
+      { kind: 'improved', title: 'Lighter in the background', detail: 'After a minute in the tray, Zero+ frees the memory its window was using. It keeps watching your network, and reopens in about a second.' },
+      { kind: 'improved', title: 'Opens with your data already there', detail: 'Zero+ shows the last data it had straight away while fresh data loads, and starts faster.' },
+      { kind: 'improved', title: 'Fewer requests to eero', detail: 'The window and the background checks now share what they get from eero, and Zero+ waits and retries politely when eero is busy.' },
+      { kind: 'improved', title: 'Sleep and battery aware', detail: 'Checks pause while your PC sleeps and run as soon as it wakes. On battery, Zero+ checks every 5 minutes instead of 2.' },
+      { kind: 'improved', title: 'Grouped alerts', detail: 'A burst of changes, like everything reconnecting after a power cut, arrives as one notification.' },
+      { kind: 'new', title: 'When eero’s servers are down', detail: 'A banner tells you whether it’s your internet, your eero, this PC or eero’s servers, and Zero+ keeps showing the last data it had.' },
+      { kind: 'new', title: 'Back up your notes and history', detail: 'Backups now include your device notes, outage log and speed test history, and restore merges them back in.' },
+      { kind: 'new', title: 'History and data settings', detail: 'Choose how long to keep your outage and speed history, or clear everything Zero+ recorded on this PC.' },
+      { kind: 'new', title: 'Report a problem', detail: 'One click in Troubleshooting opens a bug report with your Zero+ version, Windows version and eero models filled in.' },
+      { kind: 'new', title: 'Graphics acceleration switch', detail: 'Turn it off in Settings → Application if Zero+ flickers or shows glitches on your PC.' },
+    ],
+  },
+  {
     version: '1.2.0',
     date: '2026-11-29',
     headline: 'Quick search, automatic speed tests and device timelines',

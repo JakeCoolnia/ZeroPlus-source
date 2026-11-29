@@ -1,12 +1,12 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, nativeTheme, clipboard, Tray, Menu, Notification, nativeImage, dialog, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, nativeTheme, clipboard, Tray, Menu, Notification, nativeImage, dialog, screen, powerMonitor } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
 const dns = require('dns').promises;
 const store = require('./store.cjs');
 const { EeroClient } = require('./eero-client.cjs');
-const { Monitor } = require('./monitor.cjs');
+const { Monitor, anyReachable, ping } = require('./monitor.cjs');
 const { drawIcon, drawIco, drawDot } = require('./icon.cjs');
 const { wakeOnLan } = require('./wol.cjs');
 
@@ -38,7 +38,14 @@ const APP_ID = 'com.zeroplus.app';
 process.on('uncaughtException', (e) => { console.error(e); store.logError({ where: 'main', message: e?.message || String(e), stack: e?.stack }); });
 process.on('unhandledRejection', (e) => { console.error(e); store.logError({ where: 'main', message: e?.message || String(e), stack: e?.stack }); });
 
+// Settings → Application can turn graphics acceleration off for PCs with display glitches.
+if (store.getPrefs().hardwareAcceleration === false) app.disableHardwareAcceleration();
+
 const START_HIDDEN = process.argv.includes('--hidden');
+// While Zero+ sits in the tray, the window (and its memory) is let go after this long; the
+// background monitor doesn't need it. Reopening builds a fresh one in about a second.
+const FREE_WINDOW_AFTER_MS = Number(process.env.ZEROPLUS_FREE_WINDOW_MS) || 60_000;
+let freeWindowTimer = null;
 let tray = null;
 let quitting = false;
 let trayHintShown = false;
@@ -131,7 +138,7 @@ function saveBounds() {
 }
 const saveBoundsSoon = () => { clearTimeout(saveBoundsTimer); saveBoundsTimer = setTimeout(saveBounds, 800); };
 
-function createWindow() {
+function createWindow({ page, show = true } = {}) {
   const bar = applyNativeTheme();
   const saved = savedBounds();
   win = new BrowserWindow({
@@ -162,7 +169,8 @@ function createWindow() {
 
   // Maximising a hidden window would show it, so wait until it's shown (it may start in the tray).
   maximizeOnShow = !!saved?.maximized;
-  win.once('ready-to-show', () => { if (!START_HIDDEN || !store.getPrefs().keepInTray) showWindow(); });
+  win.once('ready-to-show', () => { if (show) reveal(); });
+  if (trayProblem && process.platform === 'win32') win.setOverlayIcon(nativeImage.createFromBuffer(drawDot(16)), trayProblem);
   for (const ev of ['resize', 'move', 'maximize', 'unmaximize']) win.on(ev, saveBoundsSoon);
   // Closing the window keeps Zero+ running in the tray (so alerts keep working), unless turned off.
   win.on('close', (e) => {
@@ -170,11 +178,16 @@ function createWindow() {
     if (quitting || !store.getPrefs().keepInTray) return;
     e.preventDefault();
     win.hide();
+    // After a minute in the tray, let the window go to free its memory.
+    clearTimeout(freeWindowTimer);
+    freeWindowTimer = setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.destroy(); }, FREE_WINDOW_AFTER_MS);
     if (!trayHintShown) {
       trayHintShown = true;
       notify('Zero+ is still running', 'It keeps watching your network from the tray. Right-click the tray icon to quit.');
     }
   });
+  win.on('show', () => clearTimeout(freeWindowTimer));
+  win.on('closed', () => { win = null; });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -184,18 +197,25 @@ function createWindow() {
     if (!url.startsWith('file://')) e.preventDefault();
   });
 
-  if (DEV_URL) win.loadURL(DEV_URL);
-  else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  // A page to open straight away (e.g. from clicking an alert) goes in the URL's #hash.
+  const hash = page && /^[a-z-]+$/.test(page) ? page : undefined;
+  if (DEV_URL) win.loadURL(hash ? `${DEV_URL}#${hash}` : DEV_URL);
+  else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), hash ? { hash } : undefined);
 }
 
 // ---------- Tray, notifications, login item ----------
 let maximizeOnShow = false;
-function showWindow(page) {
-  if (!win || win.isDestroyed()) createWindow();
+function reveal() {
+  if (!win || win.isDestroyed()) return;
   if (win.isMinimized()) win.restore();
   if (maximizeOnShow) { maximizeOnShow = false; win.maximize(); }
   win.show();
   win.focus();
+}
+function showWindow(page) {
+  // No window (started in the tray, or let go to save memory): build one that opens on `page`.
+  if (!win || win.isDestroyed()) return createWindow({ page });
+  reveal();
   if (page) win.webContents.send('app:navigate', page);
 }
 
@@ -293,7 +313,7 @@ function fixShortcutAppId() {
   } catch { /* ignore */ }
 }
 
-const monitor = new Monitor({ client, store, notify, onStatus: setTrayStatus });
+const monitor = new Monitor({ client, store, notify, onStatus: setTrayStatus, onBattery: () => powerMonitor.isOnBatteryPower() });
 
 // ---------- Updater ----------
 function sendUpdater(status, extra = {}) {
@@ -389,7 +409,7 @@ function registerIpc() {
   handle('auth:verify', (code, remember) => client.verify(code, remember !== false));
   handle('auth:logout', () => client.logout());
 
-  handle('eero:request', ({ method, path: p, body, opts } = {}) => client.request(method, p, { body, form: !!opts?.form }));
+  handle('eero:request', ({ method, path: p, body, opts } = {}) => client.request(method, p, { body, form: !!opts?.form, maxAge: Math.max(0, Math.min(60_000, Number(opts?.maxAge) || 0)) }));
   handle('eero:log', () => client.log);
   handle('eero:clearLog', () => {
     client.log = [];
@@ -420,6 +440,7 @@ function registerIpc() {
     if (patch && 'theme' in patch) applyNativeTheme();
     // Turning automatic speed tests on runs the first one soon, if one is due.
     if (patch && Number(patch.speedSchedule) > 0) setTimeout(() => monitor.tick().catch(() => {}), 3000);
+    if (patch && 'historyDays' in patch) store.pruneHistory(next.historyDays);
     return next;
   });
   const HEX = /^#[0-9a-f]{6}$/i;
@@ -449,6 +470,19 @@ function registerIpc() {
     return true;
   });
   handle('app:errorLog', () => store.readErrors(50));
+  // When eero's servers can't be reached: what this PC can still see for itself.
+  handle('app:localCheck', async () => {
+    const st = store.getMonitorState();
+    const ifaces = Object.values(os.networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal);
+    const [internet, gateway] = await Promise.all([
+      anyReachable(['https://www.google.com/generate_204', 'https://one.one.one.one/']),
+      ping(st.gatewayIp),
+    ]);
+    return { connected: ifaces.length > 0, localIp: ifaces[0]?.address ?? null, gatewayIp: st.gatewayIp ?? null, gatewayUp: gateway, internet, at: new Date().toISOString() };
+  });
+  // Restore Zero+'s own history from a backup, merged with what's already here.
+  handle('app:importLocal', (data) => store.importLocal(data));
+  handle('app:clearLocalData', () => { store.clearLocalData(); return true; });
   handle('app:clearOutages', () => { store.clearOutages(); return true; });
   handle('app:testNotification', () => { notify('Zero+ alerts are on', 'This is how network alerts will look.', 'application'); return true; });
   handle('app:checkNow', async () => { await monitor.tick(); return true; });
@@ -525,14 +559,20 @@ if (!app.requestSingleInstanceLock()) {
     if (!store.getPrefs().lastSeenVersion && !store.getToken()) store.setPrefs({ lastSeenVersion: app.getVersion() });
     fixShortcutAppId();
     registerIpc();
-    createWindow();
+    if (!(START_HIDDEN && store.getPrefs().keepInTray)) createWindow();
     createTray();
     applyLoginItem();
     setupUpdater();
     app.on('before-quit', saveBounds);
     monitor.start();
+    // Sleep and wake: check soon after waking (once Wi‑Fi has reconnected), and switch to a
+    // slower check rhythm on battery.
+    powerMonitor.on('suspend', () => monitor.pause());
+    powerMonitor.on('resume', () => monitor.resume(15_000));
+    powerMonitor.on('on-battery', () => monitor.reschedule());
+    powerMonitor.on('on-ac', () => monitor.reschedule());
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      if (BrowserWindow.getAllWindows().length === 0) showWindow();
     });
   });
   app.on('window-all-closed', () => {

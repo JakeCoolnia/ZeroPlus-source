@@ -4,3 +4,6 @@ release/
 *.log
 .env
 deploy/
+
+# End-to-end test screenshots
+test/e2e/output/

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { BrandMark } from '../../components/BrandMark';
-import { Bell, CircleCheck, Cpu, Download, FolderOpen, LogOut, Palette, Pipette, RefreshCw, Rocket, RotateCcw, Settings2, Sparkles, UserRound } from 'lucide-react';
-import { useApp } from '../../state';
+import { Bell, CircleCheck, Cpu, Download, FolderOpen, LogOut, Palette, Pipette, RefreshCw, Rocket, RotateCcw, Settings2, Sparkles, UserRound, Trash2 } from 'lucide-react';
+import { useApp, useGuard } from '../../state';
+import { clearSavedData } from '../../lib/query';
+import { resetNotes } from '../../lib/notes';
 import { appApi, bridge, isDesktop, unwrap, type AppInfo, type Prefs, type UpdaterState } from '../../lib/api';
 import { fmtBytes, timeAgo } from '../../lib/format';
 import { ACCENT_PRESETS, applyTheme, isHex } from '../../lib/theme';
@@ -11,6 +13,7 @@ import { Badge, Button, Card, Input, KV, Meter, Notice, PageHeader, Segmented, S
 
 export default function Application() {
   const { prefs, updatePrefs, toast, signOut, account, mode } = useApp();
+  const guard = useGuard();
   // The colour picker fires continuously while dragging: preview live, save once it settles.
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
   const pendingHex = useRef<string | null>(null);
@@ -166,6 +169,12 @@ export default function Application() {
           <SettingRow title="Confirm risky actions" desc="Ask before restarts, blocks, deletes and Wi‑Fi changes.">
             <Toggle checked={prefs.confirmDangerous} onChange={(v) => updatePrefs({ confirmDangerous: v })} label="Confirm" />
           </SettingRow>
+          <SettingRow title="Graphics acceleration" desc="Turn off if Zero+ flickers or shows display glitches on this PC. Takes effect after a restart.">
+            <Toggle checked={prefs.hardwareAcceleration} disabled={!isDesktop} label="Graphics acceleration" onChange={(v) => {
+              updatePrefs({ hardwareAcceleration: v });
+              toast(`Graphics acceleration ${v ? 'on' : 'off'} after a restart.`, 'info', { label: 'Restart now', run: () => { bridge?.app.relaunch(); } });
+            }} />
+          </SettingRow>
         </Card>
 
         <Card title="Account & data" icon={UserRound}>
@@ -174,6 +183,18 @@ export default function Application() {
           </SettingRow>
           <SettingRow title="App data folder" desc={info?.userData ?? 'Settings and your encrypted session live here.'}>
             <Button icon={FolderOpen} disabled={!isDesktop} onClick={() => bridge?.app.openDataFolder()}>Open</Button>
+          </SettingRow>
+          <SettingRow title="Keep history for" desc="How long Zero+ keeps its outage log and speed test results on this PC.">
+            <Select value={prefs.historyDays} onChange={(v) => updatePrefs({ historyDays: Number(v) })}
+              options={[{ value: 30, label: '30 days' }, { value: 90, label: '90 days' }, { value: 365, label: 'A year' }]} />
+          </SettingRow>
+          <SettingRow title="Clear data recorded on this PC" desc="Deletes the outage log, speed history, device timelines, notes and saved network data. Keeps your settings and sign-in.">
+            <Button icon={Trash2} variant="danger" disabled={!isDesktop || mode === 'demo'} onClick={async () => {
+              if (!(await guard({ title: 'Clear everything Zero+ recorded?', body: 'This deletes the outage log, speed test history, device timelines, your device notes and the saved copy of your network data on this PC. It can’t be undone. Export a backup first if you might need them.', confirmLabel: 'Clear data', danger: true }))) return;
+              await bridge?.app.clearLocalData?.();
+              clearSavedData(); resetNotes();
+              toast('Data recorded on this PC cleared.', 'good');
+            }}>Clear…</Button>
           </SettingRow>
           <SettingRow title="Restart Zero+" desc="Reloads the app completely.">
             <Button icon={RotateCcw} disabled={!isDesktop} onClick={() => bridge?.app.relaunch()}>Restart</Button>

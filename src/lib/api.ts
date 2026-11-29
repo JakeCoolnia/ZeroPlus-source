@@ -55,6 +55,12 @@ export interface Bridge {
     setNote?(mac: string, text: string): Promise<BridgeResult<Record<string, string>>>;
     logError?(entry: { where?: string; message?: string; stack?: string }): Promise<BridgeResult<boolean>>;
     errorLog?(): Promise<BridgeResult<ErrorLogEntry[]>>;
+    /** What this PC can see by itself when eero's servers can't be reached. */
+    localCheck?(): Promise<BridgeResult<LocalCheck>>;
+    /** Merge notes, outages and speed results from a backup. */
+    importLocal?(data: LocalBackup): Promise<BridgeResult<{ notes: number; outages: number; speeds: number }>>;
+    /** Delete everything Zero+ recorded on this PC (not settings or the sign-in). */
+    clearLocalData?(): Promise<BridgeResult<boolean>>;
   };
   updater: {
     state(): Promise<BridgeResult<UpdaterState>>;
@@ -91,6 +97,10 @@ export interface Prefs {
   quietHours: boolean; quietStart: string; quietEnd: string; quietAllowInternet: boolean;
   /** Automatic speed tests every N hours (0 = off). */
   speedSchedule: number;
+  /** How long to keep the outage and speed logs, in days. */
+  historyDays: number;
+  /** Graphics acceleration (off helps PCs with display glitches; applies after a restart). */
+  hardwareAcceleration: boolean;
 }
 export interface UpdaterState {
   status: 'idle' | 'checking' | 'available' | 'none' | 'downloading' | 'downloaded' | 'error';
@@ -101,6 +111,8 @@ export interface Outage { start: string; end: string | null; detectedBy: 'eero' 
 export interface SpeedLogEntry { at: string; down: number | null; up: number | null; scheduled?: boolean }
 export interface TimelineDevice { name?: string; first: number; last: number | null; spans: [number, number | null][] }
 export interface Timeline { devices: Record<string, TimelineDevice> }
+export interface LocalCheck { connected: boolean; localIp: string | null; gatewayIp: string | null; gatewayUp: boolean; internet: boolean; at: string }
+export interface LocalBackup { notes?: Record<string, string>; outages?: Outage[]; speedLog?: SpeedLogEntry[] }
 export interface ErrorLogEntry { at: string; where?: string; message?: string; stack?: string }
 /** A MAC address as the key Zero+ uses for notes and the timeline (no separators, lower case). */
 export const macKey = (mac?: string | null) => String(mac ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase();
@@ -123,10 +135,31 @@ export async function unwrap<T>(p: Promise<BridgeResult<T>>): Promise<T> {
   return r.data;
 }
 
+/**
+ * While this is set, reads may reuse an answer the background monitor got from eero in the
+ * last minute instead of asking again (used for automatic refreshes, never for a click).
+ */
+let sharedMaxAge = 0;
+export function withSharedData<T>(fn: () => T): T {
+  sharedMaxAge = 55_000;
+  try { return fn(); } finally { sharedMaxAge = 0; }
+}
+
+/** Fired when eero's servers can't be reached ('zeroplus:cloud' with detail 'down'), and again when they can. */
+let cloudDown = false;
+const setCloud = (down: boolean) => {
+  if (down === cloudDown) return;
+  cloudDown = down;
+  window.dispatchEvent(new CustomEvent('zeroplus:cloud', { detail: down ? 'down' : 'up' }));
+};
+export const isCloudDown = () => cloudDown;
+
 export function request<T = any>(method: string, path: string, body?: unknown, opts?: { form?: boolean }): Promise<T> {
   if (mode === 'demo' || !bridge) return demoRequest(method, path, body) as Promise<T>;
-  return unwrap<T>(bridge.request(method, path, body, opts)).catch((e) => {
+  const o = method === 'GET' && sharedMaxAge ? { ...opts, maxAge: sharedMaxAge } : opts;
+  return unwrap<T>(bridge.request(method, path, body, o)).then((r) => { setCloud(false); return r; }, (e) => {
     if (e instanceof ApiError && e.status === 401) window.dispatchEvent(new Event('meshdeck:auth-expired'));
+    if (e instanceof ApiError && (e as any).code === 'network') setCloud(true);
     throw e;
   });
 }

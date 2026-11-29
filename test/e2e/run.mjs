@@ -1,0 +1,57 @@
+// End-to-end tests: `npm run test:e2e`.
+// Builds the app, starts a separate demo copy of Zero+ (its own temporary data folder, so your
+// real settings and sign-in are never touched) with a debugging port, runs the checks against
+// it, then closes it and deletes the temporary folder.
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..', '..');
+const electronPath = createRequire(import.meta.url)('electron');
+const PORT = 9334;
+const data = mkdtempSync(path.join(os.tmpdir(), 'zeroplus-e2e-'));
+const shots = path.join(here, 'output');
+mkdirSync(shots, { recursive: true });
+
+const env = { ...process.env, ZEROPLUS_DATA_DIR: data };
+delete env.VITE_DEV_SERVER_URL;
+const app = spawn(electronPath, ['.', `--remote-debugging-port=${PORT}`], { cwd: root, env, stdio: 'ignore' });
+
+async function waitForPage(ms = 30_000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
+      if (list.some((p) => p.type === 'page')) return;
+    } catch { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error('Zero+ didn’t start.');
+}
+
+const run = (file, ...args) => {
+  console.log(`\n=== ${file} ===`);
+  return spawnSync(process.execPath, [path.join(here, file), ...args], { stdio: 'inherit' }).status ?? 1;
+};
+
+let failed = 0;
+try {
+  await waitForPage();
+  await new Promise((r) => setTimeout(r, 2500));
+  failed += run('features.mjs', shots, data) ? 1 : 0;
+  failed += run('pages-and-themes.mjs', '6', data) ? 1 : 0;
+  failed += run('leaks-overlays.mjs') ? 1 : 0;
+} catch (e) {
+  console.error(e.message);
+  failed++;
+} finally {
+  app.kill();
+  await new Promise((r) => setTimeout(r, 1500));
+  try { rmSync(data, { recursive: true, force: true }); } catch { /* still in use */ }
+}
+console.log(failed ? `\n${failed} end-to-end suite(s) failed.` : '\nAll end-to-end suites passed.');
+process.exit(failed ? 1 : 0);

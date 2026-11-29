@@ -43,6 +43,10 @@ const DEFAULT_PREFS = {
   quietAllowInternet: true, // still say when the internet goes down
   // Automatic speed tests every N hours (0 = off)
   speedSchedule: 0,
+  // How long to keep the outage log and speed test log (days)
+  historyDays: 90,
+  // Turn off for PCs with display glitches (takes effect after a restart)
+  hardwareAcceleration: true,
 };
 
 const file = (name) => path.join(app.getPath('userData'), name);
@@ -165,5 +169,70 @@ function readErrors(limit = 50) {
   } catch { return []; }
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+const keepDays = (d) => Math.max(7, Math.min(3650, Number(d) || 90));
+
+/** Drop outages and speed results older than the history setting. */
+function pruneHistory(days = getPrefs().historyDays) {
+  const cutoff = Date.now() - keepDays(days) * DAY;
+  const outages = getOutages();
+  const keptOutages = outages.filter((o) => !o.end || Date.parse(o.end) >= cutoff);
+  if (keptOutages.length !== outages.length) setOutages(keptOutages);
+  const log = readJson('speedlog.json', []);
+  if (Array.isArray(log)) {
+    const kept = log.filter((r) => Date.parse(r.at) >= cutoff);
+    if (kept.length !== log.length) writeJson('speedlog.json', kept);
+  }
+}
+
+/**
+ * Merge Zero+'s own history from a backup into what's already here: notes (backup fills gaps),
+ * outages (by start time) and speed results (by time). Returns how many of each were added.
+ */
+function importLocal(data) {
+  const added = { notes: 0, outages: 0, speeds: 0 };
+  if (data?.notes && typeof data.notes === 'object') {
+    const notes = readJson('notes.json', {});
+    for (const [k, v] of Object.entries(data.notes)) {
+      const key = String(k).replace(/[^0-9a-f]/gi, '').toLowerCase();
+      if (key.length === 12 && typeof v === 'string' && v.trim() && !notes[key]) { notes[key] = v.trim().slice(0, 2000); added.notes++; }
+    }
+    writeJson('notes.json', notes);
+  }
+  if (Array.isArray(data?.outages)) {
+    const outages = getOutages();
+    const have = new Set(outages.map((o) => o.start));
+    for (const o of data.outages) {
+      if (o && typeof o.start === 'string' && Number.isFinite(Date.parse(o.start)) && !have.has(o.start)) {
+        outages.push({ start: o.start, end: typeof o.end === 'string' ? o.end : null, detectedBy: o.detectedBy === 'eero' ? 'eero' : 'local', ...(o.approx ? { approx: true } : {}) });
+        have.add(o.start); added.outages++;
+      }
+    }
+    outages.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    setOutages(outages);
+  }
+  if (Array.isArray(data?.speedLog)) {
+    const log = readJson('speedlog.json', []);
+    const rows = Array.isArray(log) ? log : [];
+    const have = new Set(rows.map((r) => r.at));
+    for (const r of data.speedLog) {
+      if (r && typeof r.at === 'string' && Number.isFinite(Date.parse(r.at)) && !have.has(r.at)) {
+        rows.push({ at: r.at, down: Number(r.down) || null, up: Number(r.up) || null, scheduled: !!r.scheduled });
+        have.add(r.at); added.speeds++;
+      }
+    }
+    rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    writeJson('speedlog.json', rows.slice(-3000));
+  }
+  return added;
+}
+
+/** Everything Zero+ has recorded on this PC (not settings or the sign-in). */
+function clearLocalData() {
+  for (const f of ['outages.json', 'speedlog.json', 'timeline.json', 'notes.json', 'errors.log']) {
+    try { fs.unlinkSync(file(f)); } catch { /* none */ }
+  }
+}
+
 module.exports = {
-  readJson, writeJson, logError, readErrors, getToken, setToken, isPersisted, getPrefs, setPrefs, DEFAULT_PREFS, getMonitorState, setMonitorState, getOutages, setOutages, clearOutages };
+  readJson, writeJson, logError, readErrors, pruneHistory, importLocal, clearLocalData, getToken, setToken, isPersisted, getPrefs, setPrefs, DEFAULT_PREFS, getMonitorState, setMonitorState, getOutages, setOutages, clearOutages };

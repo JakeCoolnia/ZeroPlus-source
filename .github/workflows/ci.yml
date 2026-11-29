@@ -1,0 +1,32 @@
+# Checks every push and pull request: type check, unit tests and a production build.
+# (Releases are still published from a PC with `npm run release`.)
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci
+        env:
+          # The Electron binary isn't needed for these checks.
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npx vite build

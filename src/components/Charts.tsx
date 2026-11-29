@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -28,8 +28,24 @@ function niceStep(v: number) {
 
 const PAD = { l: 44, r: 12, t: 12, b: 26 };
 
+/**
+ * Long histories (thousands of speed results) are averaged into at most one point per ~3 px
+ * of width, so the line stays readable and quick to draw.
+ */
+function thin(d: { x: string; y: number }[], max: number) {
+  if (d.length <= max) return d;
+  const size = d.length / max;
+  const out: { x: string; y: number }[] = [];
+  for (let i = 0; i < max; i++) {
+    const a = Math.floor(i * size), b = Math.max(a + 1, Math.floor((i + 1) * size));
+    const part = d.slice(a, b);
+    out.push({ x: part[Math.floor(part.length / 2)].x, y: part.reduce((t, p) => t + p.y, 0) / part.length });
+  }
+  return out;
+}
+
 /** Single-series line + soft area, with crosshair tooltip. */
-export function LineChart({ data, height = 180, color = 'var(--series-1)', format = (v: number) => String(Math.round(v)), xLabel, unit }: {
+export function LineChart({ data: raw, height = 180, color = 'var(--series-1)', format = (v: number) => String(Math.round(v)), xLabel, unit }: {
   data: { x: string; y: number }[];
   height?: number;
   color?: string;
@@ -41,6 +57,7 @@ export function LineChart({ data, height = 180, color = 'var(--series-1)', forma
   const [hover, setHover] = useState<number | null>(null);
   // Stable gradient id (a random one changed on every hover re-render).
   const gid = `g${useId().replace(/:/g, '')}`;
+  const data = useMemo(() => thin(raw, Math.max(60, Math.floor(width / 3))), [raw, width]);
   if (!data.length) return <div className="chart-empty">No data yet</div>;
 
   const minV = Math.min(...data.map((d) => d.y));
