@@ -20,8 +20,13 @@ let newestData = 0;
 /** When the newest data on screen was fetched (0 = nothing yet). */
 export const lastDataAt = () => newestData;
 
+const lastSaved = new Map<string, { at: number; data: unknown }>();
 function saveData(key: string, data: unknown, at: number) {
   if (!SAVED.test(key)) return;
+  // Refreshes come every 30-60 s; the saved copy only needs to be roughly current.
+  const prev = lastSaved.get(key);
+  if (prev && (prev.data === data || at - prev.at < 60_000)) return;
+  lastSaved.set(key, { at, data });
   try {
     const json = JSON.stringify({ at, data });
     if (json.length < 1_500_000) localStorage.setItem(SAVE_PREFIX + key, json);
@@ -36,6 +41,7 @@ function savedData(key: string): { at: number; data: any } | null {
 }
 /** Forget the saved data (sign-out). */
 export function clearSavedData() {
+  lastSaved.clear();
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith(SAVE_PREFIX)) localStorage.removeItem(k);
   } catch { /* ignore */ }

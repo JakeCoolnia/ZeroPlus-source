@@ -19,7 +19,7 @@
     "start": "electron .",
     "dist": "npm run build && electron-builder --win",
     "release": "npm run build && electron-builder --win --publish always",
-    "test": "node --test test/",
+    "test": "node --test test/*.test.cjs",
     "test:e2e": "npm run build && node test/e2e/run.mjs"
   },
   "dependencies": {

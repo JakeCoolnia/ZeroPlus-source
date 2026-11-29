@@ -66,6 +66,7 @@ class EeroClient {
     this.refreshing = null;
     this.inflight = new Map(); // path → promise, so identical GETs at the same moment go out once
     this.cache = new Map(); // path → { data, at }
+    this.generation = 0; // bumped by every change, so answers from before it are never reused
   }
 
   record(entry) {
@@ -154,20 +155,33 @@ class EeroClient {
       throw new EeroError('Blocked request to an unexpected path', 400, 'client');
     }
     if (method !== 'GET') {
-      this.cache.clear();
-      return this.send(method, path, { body, form });
+      this.forget();
+      try { return await this.send(method, path, { body, form }); } finally { this.forget(); }
     }
     const hit = this.cache.get(path);
     if (hit && maxAge > 0 && Date.now() - hit.at <= Math.min(maxAge, 60_000)) return hit.data;
     if (this.inflight.has(path)) return this.inflight.get(path);
+    const gen = this.generation;
     const p = this.send(method, path, {}).then((data) => {
-      this.cache.delete(path);
-      this.cache.set(path, { data, at: Date.now() });
-      if (this.cache.size > CACHE_LIMIT) this.cache.delete(this.cache.keys().next().value);
+      // Keep it only if nothing changed while it was on its way.
+      if (gen === this.generation) {
+        const now = Date.now();
+        for (const [k, v] of this.cache) if (now - v.at > 60_000) this.cache.delete(k); // too old to reuse anyway
+        this.cache.delete(path);
+        this.cache.set(path, { data, at: now });
+        if (this.cache.size > CACHE_LIMIT) this.cache.delete(this.cache.keys().next().value);
+      }
       return data;
-    }).finally(() => this.inflight.delete(path));
+    }).finally(() => { if (this.inflight.get(path) === p) this.inflight.delete(path); });
     this.inflight.set(path, p);
     return p;
+  }
+
+  /** Drop shared answers and stop new reads joining ones that started before a change. */
+  forget() {
+    this.generation++;
+    this.cache.clear();
+    this.inflight.clear();
   }
 
   async send(method, path, { body, form } = {}) {
@@ -253,7 +267,7 @@ class EeroClient {
       this.pendingToken = null;
       throw new EeroError('eero returned a sign-in Zero+ can’t use. Please sign in again.', 400, 'auth.retired');
     }
-    this.cache.clear();
+    this.forget();
     this.setToken(session, remember);
     this.pendingToken = null;
     this.pendingIdentifier = null;
@@ -261,7 +275,7 @@ class EeroClient {
   }
 
   async logout() {
-    this.cache.clear();
+    this.forget();
     const token = this.getToken();
     this.setToken(null);
     if (token) {

@@ -26,7 +26,7 @@ const { execFile } = require('child_process');
 
 const POLL_MS = 2 * 60 * 1000;
 const BATTERY_POLL_MS = 5 * 60 * 1000; // slower on a laptop running on battery
-const SHARE_MS = 55 * 1000; // reuse eero data the window fetched in the last minute (and the window reuses ours)
+const SHARE_MS = 55 * 1000; // reuse eero/device lists the window fetched in the last minute (and the window reuses ours)
 const FAST_POLL_MS = 30 * 1000;
 const CAP_EVERY_MS = 60 * 60 * 1000;
 const STALE_MS = 10 * 60 * 1000;
@@ -112,7 +112,7 @@ class Monitor {
     clearTimeout(this.timer);
     this.timer = setTimeout(async () => {
       if (!this.paused) await this.tick().catch((e) => console.warn('[monitor]', e?.message));
-      this.schedule(this.interval());
+      if (!this.paused) this.schedule(this.interval()); // asleep: resume() picks it up again
     }, ms);
   }
 
@@ -209,7 +209,7 @@ class Monitor {
       const N = `/2.2/networks/${nid}`;
       const share = { maxAge: SHARE_MS };
       const [net, eeros, devices] = await Promise.all([
-        this.client.request('GET', N, share),
+        this.client.request('GET', N), // always fresh: this is how outages are noticed
         this.client.request('GET', `${N}/eeros`, share).then(list),
         this.client.request('GET', `${N}/devices`, share).then(list),
       ]);

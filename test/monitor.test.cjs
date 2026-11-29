@@ -182,3 +182,17 @@ test('sleep pauses checks and battery slows them down', async () => {
   mon.pause(); // stop timers so the test exits
   void env;
 });
+
+test('the network status is always asked fresh; only the eero and device lists are shared', async () => {
+  const seen = [];
+  const mon = new Monitor({
+    client: { request: async (m, p, o) => { seen.push({ p, maxAge: o?.maxAge ?? 0 }); return p.endsWith('/eeros') || p.endsWith('/devices') ? [] : { name: 'Home', health: { internet: { isp_up: true } } }; } },
+    store: { getToken: () => 't', getPrefs: () => ({ lastNetworkId: '1', watched: [] }), getMonitorState: () => ({}), setMonitorState() {}, getOutages: () => [], setOutages() {}, readJson: (_n, f) => f, writeJson() {} },
+    notify() {},
+  });
+  monitors.push(mon);
+  await mon.tick();
+  assert.equal(seen.find((s) => /\/networks\/1$/.test(s.p)).maxAge, 0);
+  assert.ok(seen.find((s) => s.p.endsWith('/devices')).maxAge > 0);
+  assert.ok(seen.find((s) => s.p.endsWith('/eeros')).maxAge > 0);
+});

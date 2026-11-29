@@ -76,3 +76,21 @@ test('an expired session signs out', async () => {
   await assert.rejects(c.request('GET', '/2.2/account'), /session expired/);
   assert.equal(token, null);
 });
+
+test('a read that started before a change is never reused after it', async () => {
+  let version = 1;
+  const calls = fakeFetch(async (_u, init) => {
+    if (init?.method === 'GET') { const v = version; await new Promise((r) => setTimeout(r, 40)); return { json: { data: { paused: v === 2 } } }; }
+    version = 2; return { json: { data: {} } };
+  });
+  const c = client();
+  const before = c.request('GET', '/2.2/networks/1/devices'); // slow read, started before the change
+  await new Promise((r) => setTimeout(r, 5));
+  await c.request('PUT', '/2.2/networks/1/devices/x', { body: { paused: true } });
+  const after = await c.request('GET', '/2.2/networks/1/devices');
+  assert.equal((await before).paused, false, 'the old read still answers its own caller');
+  assert.equal(after.paused, true, 'the read after the change asks eero again');
+  const shared = await c.request('GET', '/2.2/networks/1/devices', { maxAge: 55_000 });
+  assert.equal(shared.paused, true, 'what gets reused is the post-change answer');
+  assert.equal(calls.filter((x) => x.method === 'GET').length, 2);
+});
