@@ -126,4 +126,28 @@ function drawIco(sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]) {
   return Buffer.concat([head, ...dir, ...pngs]);
 }
 
-module.exports = { drawIcon, drawIco };
+/** A small red dot with a white ring: the taskbar overlay shown when something is wrong. */
+function drawDot(size = 16) {
+  const px = Buffer.alloc(size * size * 4);
+  const S = 8, c = size / 2, outer = size / 2 - 0.5, inner = outer - Math.max(1.5, size * 0.12);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let cov = 0, R = 0, G = 0, B = 0;
+      for (let sy = 0; sy < S; sy++) {
+        for (let sx = 0; sx < S; sx++) {
+          const d = Math.hypot(x + (sx + 0.5) / S - c, y + (sy + 0.5) / S - c);
+          if (d > outer) continue;
+          cov++;
+          if (d > inner) { R += 255; G += 255; B += 255; } else { R += 239; G += 68; B += 68; }
+        }
+      }
+      if (!cov) continue;
+      const i = (y * size + x) * 4;
+      px[i] = Math.round(R / cov); px[i + 1] = Math.round(G / cov); px[i + 2] = Math.round(B / cov);
+      px[i + 3] = Math.round((cov / (S * S)) * 255);
+    }
+  }
+  return encodePng(size, px);
+}
+
+module.exports = { drawIcon, drawIco, drawDot };

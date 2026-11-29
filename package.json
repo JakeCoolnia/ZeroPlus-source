@@ -1,7 +1,7 @@
 {
   "name": "meshdeck",
   "productName": "Zero+",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A modern desktop control center for eero mesh networks",
   "main": "electron/main.cjs",
   "author": {

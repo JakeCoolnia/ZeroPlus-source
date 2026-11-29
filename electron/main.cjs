@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, nativeTheme, clipboard, Tray, Menu, Notification, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, nativeTheme, clipboard, Tray, Menu, Notification, nativeImage, dialog, screen } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -7,7 +7,7 @@ const dns = require('dns').promises;
 const store = require('./store.cjs');
 const { EeroClient } = require('./eero-client.cjs');
 const { Monitor } = require('./monitor.cjs');
-const { drawIcon, drawIco } = require('./icon.cjs');
+const { drawIcon, drawIco, drawDot } = require('./icon.cjs');
 const { wakeOnLan } = require('./wol.cjs');
 
 // Data lives in %APPDATA%\Zero+. The app used to be called MeshDeck, so on first launch an old
@@ -32,6 +32,11 @@ function dataFolder() {
 }
 app.setPath('userData', dataFolder());
 const APP_ID = 'com.zeroplus.app';
+
+// Anything that slips through is written to errors.log (shown in Troubleshooting) instead of
+// crashing the background process.
+process.on('uncaughtException', (e) => { console.error(e); store.logError({ where: 'main', message: e?.message || String(e), stack: e?.stack }); });
+process.on('unhandledRejection', (e) => { console.error(e); store.logError({ where: 'main', message: e?.message || String(e), stack: e?.stack }); });
 
 const START_HIDDEN = process.argv.includes('--hidden');
 let tray = null;
@@ -106,13 +111,35 @@ function applyNativeTheme() {
   return pref === 'oled' ? { color: '#000000', symbol: '#aab2c5' } : { color: '#090b10', symbol: '#aab2c5' };
 }
 
+// ---------- Window size and position ----------
+const MIN_W = 1040, MIN_H = 660;
+/** The saved size and place, if it still fits on a connected screen (monitors come and go). */
+function savedBounds() {
+  const s = store.readJson('window.json', null);
+  if (!s || !(s.width >= MIN_W) || !(s.height >= MIN_H)) return null;
+  const size = { width: Math.round(s.width), height: Math.round(s.height), maximized: !!s.maximized };
+  if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) return size;
+  const onScreen = screen.getAllDisplays().some(({ workArea: a }) =>
+    s.x + 120 < a.x + a.width && s.x + s.width - 120 > a.x && s.y >= a.y - 8 && s.y + 40 < a.y + a.height);
+  return onScreen ? { ...size, x: Math.round(s.x), y: Math.round(s.y) } : size;
+}
+let saveBoundsTimer = null;
+function saveBounds() {
+  clearTimeout(saveBoundsTimer);
+  if (!win || win.isDestroyed() || win.isMinimized()) return;
+  try { store.writeJson('window.json', { ...win.getNormalBounds(), maximized: win.isMaximized() }); } catch { /* not important */ }
+}
+const saveBoundsSoon = () => { clearTimeout(saveBoundsTimer); saveBoundsTimer = setTimeout(saveBounds, 800); };
+
 function createWindow() {
   const bar = applyNativeTheme();
+  const saved = savedBounds();
   win = new BrowserWindow({
-    width: 1380,
-    height: 880,
-    minWidth: 1040,
-    minHeight: 660,
+    width: saved?.width ?? 1380,
+    height: saved?.height ?? 880,
+    ...(saved && 'x' in saved ? { x: saved.x, y: saved.y } : {}),
+    minWidth: MIN_W,
+    minHeight: MIN_H,
     backgroundColor: bar.color,
     title: 'Zero+',
     show: false,
@@ -133,9 +160,13 @@ function createWindow() {
   win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   win.webContents.on('will-attach-webview', (e) => e.preventDefault());
 
-  win.once('ready-to-show', () => { if (!START_HIDDEN || !store.getPrefs().keepInTray) win.show(); });
+  // Maximising a hidden window would show it, so wait until it's shown (it may start in the tray).
+  maximizeOnShow = !!saved?.maximized;
+  win.once('ready-to-show', () => { if (!START_HIDDEN || !store.getPrefs().keepInTray) showWindow(); });
+  for (const ev of ['resize', 'move', 'maximize', 'unmaximize']) win.on(ev, saveBoundsSoon);
   // Closing the window keeps Zero+ running in the tray (so alerts keep working), unless turned off.
   win.on('close', (e) => {
+    saveBounds();
     if (quitting || !store.getPrefs().keepInTray) return;
     e.preventDefault();
     win.hide();
@@ -158,9 +189,11 @@ function createWindow() {
 }
 
 // ---------- Tray, notifications, login item ----------
+let maximizeOnShow = false;
 function showWindow(page) {
   if (!win || win.isDestroyed()) createWindow();
   if (win.isMinimized()) win.restore();
+  if (maximizeOnShow) { maximizeOnShow = false; win.maximize(); }
   win.show();
   win.focus();
   if (page) win.webContents.send('app:navigate', page);
@@ -181,10 +214,36 @@ function notify(title, body, page) {
   n.show();
 }
 
+/**
+ * Network status on the tray icon and taskbar button: a red dot and a tooltip such as
+ * "Zero+ · Internet is down" while something is wrong.
+ */
+let trayProblem = null;
+let badgeImage = null;
+function trayBadgeImage() {
+  if (badgeImage) return badgeImage;
+  badgeImage = nativeImage.createEmpty();
+  for (const [scaleFactor, size] of [[1, 16], [1.25, 20], [1.5, 24], [2, 32]]) {
+    badgeImage.addRepresentation({ scaleFactor, buffer: drawIcon(size, { badge: true }) });
+  }
+  return badgeImage;
+}
+function setTrayStatus(problem) {
+  if (problem === trayProblem) return;
+  trayProblem = problem;
+  if (tray && !tray.isDestroyed()) {
+    tray.setImage(problem ? trayBadgeImage() : iconPath());
+    tray.setToolTip(problem ? `Zero+ · ${problem}` : 'Zero+');
+  }
+  if (win && !win.isDestroyed() && process.platform === 'win32') {
+    win.setOverlayIcon(problem ? nativeImage.createFromBuffer(drawDot(16)) : null, problem || '');
+  }
+}
+
 function createTray() {
   if (tray) return;
-  tray = new Tray(iconPath());
-  tray.setToolTip('Zero+');
+  tray = new Tray(trayProblem ? trayBadgeImage() : iconPath());
+  tray.setToolTip(trayProblem ? `Zero+ · ${trayProblem}` : 'Zero+');
   const menu = Menu.buildFromTemplate([
     { label: 'Open Zero+', click: () => showWindow() },
     { label: 'Devices', click: () => showWindow('devices') },
@@ -234,7 +293,7 @@ function fixShortcutAppId() {
   } catch { /* ignore */ }
 }
 
-const monitor = new Monitor({ client, store, notify });
+const monitor = new Monitor({ client, store, notify, onStatus: setTrayStatus });
 
 // ---------- Updater ----------
 function sendUpdater(status, extra = {}) {
@@ -359,6 +418,8 @@ function registerIpc() {
     applyUpdaterPrefs();
     if (patch && 'startAtLogin' in patch) applyLoginItem();
     if (patch && 'theme' in patch) applyNativeTheme();
+    // Turning automatic speed tests on runs the first one soon, if one is due.
+    if (patch && Number(patch.speedSchedule) > 0) setTimeout(() => monitor.tick().catch(() => {}), 3000);
     return next;
   });
   const HEX = /^#[0-9a-f]{6}$/i;
@@ -370,6 +431,24 @@ function registerIpc() {
   });
   handle('app:wake', (mac) => wakeOnLan(mac));
   handle('app:outages', () => store.getOutages());
+  handle('app:speedLog', () => store.readJson('speedlog.json', []));
+  handle('app:timeline', () => store.readJson('timeline.json', { devices: {} }));
+  handle('app:notes', () => store.readJson('notes.json', {}));
+  handle('app:setNote', (mac, text) => {
+    const key = String(mac ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase();
+    if (key.length !== 12) throw new Error('That device has no MAC address to attach a note to.');
+    const notes = store.readJson('notes.json', {});
+    const clean = String(text ?? '').slice(0, 2000).trim();
+    if (clean) notes[key] = clean; else delete notes[key];
+    store.writeJson('notes.json', notes);
+    return notes;
+  });
+  handle('app:logError', (entry) => {
+    const str = (v, n) => (v == null ? undefined : String(v).slice(0, n));
+    store.logError({ where: str(entry?.where, 80) || 'page', message: str(entry?.message, 500), stack: str(entry?.stack, 4000) });
+    return true;
+  });
+  handle('app:errorLog', () => store.readErrors(50));
   handle('app:clearOutages', () => { store.clearOutages(); return true; });
   handle('app:testNotification', () => { notify('Zero+ alerts are on', 'This is how network alerts will look.', 'application'); return true; });
   handle('app:checkNow', async () => { await monitor.tick(); return true; });
@@ -424,7 +503,8 @@ function registerIpc() {
   });
   handle('updater:install', () => {
     requireUpdater();
-    setImmediate(() => autoUpdater.quitAndInstall(false, true));
+    // Silent: no setup wizard. Zero+ closes, updates and opens again by itself.
+    setImmediate(() => autoUpdater.quitAndInstall(true, true));
     return true;
   });
 }
@@ -449,6 +529,7 @@ if (!app.requestSingleInstanceLock()) {
     createTray();
     applyLoginItem();
     setupUpdater();
+    app.on('before-quit', saveBounds);
     monitor.start();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

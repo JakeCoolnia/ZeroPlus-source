@@ -46,6 +46,15 @@ export interface Bridge {
     wake?(mac: string): Promise<BridgeResult<{ sent: number }>>;
     outages?(): Promise<BridgeResult<Outage[]>>;
     clearOutages?(): Promise<BridgeResult<boolean>>;
+    /** Every eero speed result Zero+ has seen (kept on this PC). */
+    speedLog?(): Promise<BridgeResult<SpeedLogEntry[]>>;
+    /** When each device was online over the last 30 days, recorded by the background monitor. */
+    timeline?(): Promise<BridgeResult<Timeline>>;
+    /** Your own notes on devices, keyed by MAC without separators. */
+    notes?(): Promise<BridgeResult<Record<string, string>>>;
+    setNote?(mac: string, text: string): Promise<BridgeResult<Record<string, string>>>;
+    logError?(entry: { where?: string; message?: string; stack?: string }): Promise<BridgeResult<boolean>>;
+    errorLog?(): Promise<BridgeResult<ErrorLogEntry[]>>;
   };
   updater: {
     state(): Promise<BridgeResult<UpdaterState>>;
@@ -78,6 +87,10 @@ export interface Prefs {
   watched: { mac: string; name: string }[];
   /** Monthly data allowance in GB (0 = off) and the day the billing month starts. */
   capGB: number; capResetDay: number;
+  /** No network alerts between quietStart and quietEnd ("HH:MM"), except internet down if allowed. */
+  quietHours: boolean; quietStart: string; quietEnd: string; quietAllowInternet: boolean;
+  /** Automatic speed tests every N hours (0 = off). */
+  speedSchedule: number;
 }
 export interface UpdaterState {
   status: 'idle' | 'checking' | 'available' | 'none' | 'downloading' | 'downloaded' | 'error';
@@ -85,6 +98,12 @@ export interface UpdaterState {
 }
 /** An internet outage seen by the background monitor (ISO times; end is null while ongoing). */
 export interface Outage { start: string; end: string | null; detectedBy: 'eero' | 'local'; approx?: boolean }
+export interface SpeedLogEntry { at: string; down: number | null; up: number | null; scheduled?: boolean }
+export interface TimelineDevice { name?: string; first: number; last: number | null; spans: [number, number | null][] }
+export interface Timeline { devices: Record<string, TimelineDevice> }
+export interface ErrorLogEntry { at: string; where?: string; message?: string; stack?: string }
+/** A MAC address as the key Zero+ uses for notes and the timeline (no separators, lower case). */
+export const macKey = (mac?: string | null) => String(mac ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase();
 export interface NetcheckResult { label: string; host: string; address: string | null; dnsMs: number | null; httpMs: number | null; ok: boolean; error: string | null }
 
 declare global {

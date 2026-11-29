@@ -17,6 +17,25 @@ export const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'changed', 'fixed'];
 
 export const RELEASES: Release[] = [
   {
+    version: '1.2.0',
+    date: '2026-11-29',
+    headline: 'Quick search, automatic speed tests and device timelines',
+    changes: [
+      { kind: 'new', title: 'Quick search (Ctrl+K)', detail: 'Jump to any device, eero, page or setting, pause or wake devices, run a speed test or switch theme, all from the keyboard.' },
+      { kind: 'new', title: 'Automatic speed tests', detail: 'Test every 6, 12 or 24 hours, see how your speeds compare with your plan over 30 days, and export a report for your provider with your outages.' },
+      { kind: 'new', title: 'Device timeline', detail: 'See when each device was online over the last 7 days, when Zero+ first saw it, and when it was last online.' },
+      { kind: 'new', title: 'Device notes', detail: 'Add your own note to any device. Notes are searchable from the device list and quick search.' },
+      { kind: 'new', title: 'Right-click menus', detail: 'Right-click a device in the list or on the map to pause it, wake it, copy its address or block it.' },
+      { kind: 'new', title: 'Undo', detail: 'Paused, blocked or moved something by mistake? Click Undo on the message that pops up.' },
+      { kind: 'new', title: 'Quiet hours', detail: 'No alerts overnight (or whenever you choose), with the option to still hear about internet outages.' },
+      { kind: 'improved', title: 'Silent updates', detail: 'Updates now install quietly in the background: Zero+ closes, updates and reopens by itself, with no setup wizard.' },
+      { kind: 'improved', title: 'Status in the tray', detail: 'The tray icon and taskbar button show a red dot while the internet is down or an eero is offline.' },
+      { kind: 'improved', title: 'Remembers your window', detail: 'Zero+ reopens at the size and position you left it, maximised if you left it maximised.' },
+      { kind: 'improved', title: 'Crash protection', detail: 'If a page runs into a problem, only that page shows an error with a Reload button. The rest of Zero+ keeps working.' },
+      { kind: 'fixed', title: 'Alerts master switch', detail: 'Data allowance and “arrived home / left” alerts now respect the Desktop alerts switch.' },
+    ],
+  },
+  {
     version: '1.1.0',
     date: '2026-11-29',
     headline: 'Themes, Wake-on-LAN and an internet outage log',

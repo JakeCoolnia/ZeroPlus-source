@@ -4,7 +4,7 @@ import {
   Smartphone, Stethoscope, Trash2, TriangleAlert, Unplug, WifiOff, Wifi, Wrench, Zap,
 } from 'lucide-react';
 import { useAction, useAlive, useApp, useDevices, useEeros, useGuard, useNetwork, useSupport, useUpdates, useUsage24h } from '../../state';
-import { appApi, eero, isDesktop, type ApiLogEntry, type NetcheckResult } from '../../lib/api';
+import { appApi, bridge, eero, isDesktop, unwrap, type ApiLogEntry, type ErrorLogEntry, type NetcheckResult } from '../../lib/api';
 import { deviceName, isOnline, signalBars, speedValue, timeAgo } from '../../lib/format';
 import { Badge, Button, Card, Empty, KV, PageHeader, Select, SettingRow, StatusDot, cx } from '../../components/ui';
 
@@ -72,10 +72,12 @@ export default function Troubleshooting() {
   const [checks, setChecks] = useState<NetcheckResult[] | null>(null);
   const [checking, setChecking] = useState(false);
   const [log, setLog] = useState<ApiLogEntry[]>([]);
+  const [appErrors, setAppErrors] = useState<ErrorLogEntry[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
 
   const loadLog = () => appApi.apiLog().then(setLog).catch(() => {});
   useEffect(() => {
+    if (bridge?.app.errorLog) unwrap(bridge.app.errorLog()).then(setAppErrors).catch(() => {});
     loadLog();
     const t = setInterval(() => { if (document.visibilityState === 'visible') loadLog(); }, 5000);
     return () => clearInterval(t);
@@ -174,6 +176,8 @@ export default function Troubleshooting() {
     devices: { total: devices?.length, online: devices?.filter((d) => d.connected).length, weak_signal: facts.weakDevices.length },
     connectivity: checks,
     recentApiErrors: log.filter((l) => l.status === 0 || l.status >= 400).slice(0, 15),
+    // Errors inside Zero+ itself (errors.log), newest last, without long stack traces.
+    recentAppErrors: appErrors.slice(-10).map((e) => ({ at: e.at, where: e.where, message: e.message, stack: e.stack?.split(/\r?\n/).slice(0, 4).join(' | ') })),
     accountNetworks: account?.networks?.count,
   }, null, 2);
 

@@ -36,6 +36,13 @@ const DEFAULT_PREFS = {
   // Monthly data allowance (GB, 0 = off) and the day the billing month starts
   capGB: 0,
   capResetDay: 1,
+  // Quiet hours: no network alerts between these times (24-hour "HH:MM", local time)
+  quietHours: false,
+  quietStart: '22:00',
+  quietEnd: '07:00',
+  quietAllowInternet: true, // still say when the internet goes down
+  // Automatic speed tests every N hours (0 = off)
+  speedSchedule: 0,
 };
 
 const file = (name) => path.join(app.getPath('userData'), name);
@@ -129,4 +136,34 @@ function clearOutages() {
   try { fs.unlinkSync(file('outages.json')); } catch { /* none */ }
 }
 
-module.exports = { getToken, setToken, isPersisted, getPrefs, setPrefs, DEFAULT_PREFS, getMonitorState, setMonitorState, getOutages, setOutages, clearOutages };
+/** Small JSON files (window position, speed log, device timeline, notes). */
+function readJson(name, fallback) {
+  try { return JSON.parse(fs.readFileSync(file(name), 'utf8')) ?? fallback; } catch { return fallback; }
+}
+function writeJson(name, value) {
+  writeAtomic(file(name), JSON.stringify(value));
+}
+
+/** errors.log: one JSON line per error, trimmed to the newest half once it passes 256 KB. */
+const MAX_LOG = 256 * 1024;
+const EOL = String.fromCharCode(10);
+function logError(entry) {
+  try {
+    ensureDir();
+    const f = file('errors.log');
+    fs.appendFileSync(f, JSON.stringify({ at: new Date().toISOString(), ...entry }) + EOL);
+    if (fs.statSync(f).size > MAX_LOG) {
+      const lines = fs.readFileSync(f, 'utf8').trim().split(EOL);
+      writeAtomic(f, lines.slice(Math.floor(lines.length / 2)).join(EOL) + EOL);
+    }
+  } catch { /* logging must never throw */ }
+}
+function readErrors(limit = 50) {
+  try {
+    return fs.readFileSync(file('errors.log'), 'utf8').trim().split(EOL).filter(Boolean).slice(-limit)
+      .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  } catch { return []; }
+}
+
+module.exports = {
+  readJson, writeJson, logError, readErrors, getToken, setToken, isPersisted, getPrefs, setPrefs, DEFAULT_PREFS, getMonitorState, setMonitorState, getOutages, setOutages, clearOutages };

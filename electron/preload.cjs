@@ -33,6 +33,12 @@ contextBridge.exposeInMainWorld('meshdeck', {
     wake: (mac) => invoke('app:wake', mac),
     outages: () => invoke('app:outages'),
     clearOutages: () => invoke('app:clearOutages'),
+    speedLog: () => invoke('app:speedLog'),
+    timeline: () => invoke('app:timeline'),
+    notes: () => invoke('app:notes'),
+    setNote: (mac, text) => invoke('app:setNote', mac, text),
+    logError: (entry) => invoke('app:logError', entry),
+    errorLog: () => invoke('app:errorLog'),
     onNavigate: (cb) => {
       const handler = (_e, page) => cb(page);
       ipcRenderer.on('app:navigate', handler);

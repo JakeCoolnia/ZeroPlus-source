@@ -3,9 +3,11 @@ import { appApi, auth, bridge, eero, eeroMore, idFromUrl, list, setMode, getMode
 import { clearCache, invalidate, useQuery } from './lib/query';
 import { resetDemo } from './lib/demo';
 import { applyTheme, onSystemThemeChange } from './lib/theme';
+import { resetNotes } from './lib/notes';
 
 export type AuthState = 'loading' | 'signedOut' | 'signedIn';
-export interface Toast { id: number; text: string; tone: 'good' | 'bad' | 'info' }
+export interface ToastAction { label: string; run(): void }
+export interface Toast { id: number; text: string; tone: 'good' | 'bad' | 'info'; action?: ToastAction }
 export interface ConfirmOptions { title: string; body?: ReactNode; confirmLabel?: string; danger?: boolean }
 
 const DEFAULT_PREFS: Prefs = {
@@ -13,6 +15,7 @@ const DEFAULT_PREFS: Prefs = {
   accent: 'blue', theme: 'dark', accentCustom: '', lastSeenVersion: '', confirmDangerous: true, lastNetworkId: null, planDown: 0, planUp: 0, planName: '',
   keepInTray: true, startAtLogin: false, alertsEnabled: true, alertInternet: true, alertEeroOffline: true, alertNewDevice: true,
   alertPresence: true, alertDataCap: true, watched: [], capGB: 0, capResetDay: 1,
+  quietHours: false, quietStart: '22:00', quietEnd: '07:00', quietAllowInternet: true, speedSchedule: 0,
 };
 
 interface Ctx {
@@ -27,7 +30,7 @@ interface Ctx {
   enterDemo(): Promise<void>;
   onSignedIn(): Promise<void>;
   signOut(): Promise<void>;
-  toast(text: string, tone?: Toast['tone']): void;
+  toast(text: string, tone?: Toast['tone'], action?: ToastAction): void;
   confirm(o: ConfirmOptions): Promise<boolean>;
   prefs: Prefs;
   updatePrefs(p: Partial<Prefs>): Promise<void>;
@@ -71,10 +74,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const networks = useMemo(() => list(account?.networks), [account]);
 
-  const toast = useCallback((text: string, tone: Toast['tone'] = 'info') => {
+  const toast = useCallback((text: string, tone: Toast['tone'] = 'info', action?: ToastAction) => {
     const id = ++toastId.current;
-    setToasts((t) => [...t.slice(-3), { id, text, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'bad' ? 7000 : 3800);
+    setToasts((t) => [...t.slice(-3), { id, text, tone, action }]);
+    // Toasts with an Undo button stay a little longer, so there's time to click it.
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'bad' ? 7000 : action ? 7000 : 3800);
   }, []);
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
@@ -142,6 +146,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     resetDemo();
     clearCache();
+    resetNotes();
     setAccount(null);
     setNidState(null);
     setAuth('signedOut');
@@ -166,6 +171,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setModeState('demo');
     resetDemo();
     clearCache();
+    resetNotes();
     await loadAccount();
   }, [loadAccount]);
 
@@ -173,6 +179,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setMode('live');
     setModeState('live');
     clearCache();
+    resetNotes();
     await loadAccount(prefs.lastNetworkId);
   }, [loadAccount, prefs.lastNetworkId]);
 
@@ -291,16 +298,19 @@ export function useUsage24h() {
   return { ...q, byMac, top };
 }
 
-/** Run a mutation with a busy flag, toast feedback and a data refresh. */
+/**
+ * Run a mutation with a busy flag, toast feedback and a data refresh. Pass `undo` to put an
+ * Undo button on the success toast (it runs the opposite change).
+ */
 export function useAction() {
   const { toast, nid } = useApp();
   const [busy, setBusy] = useState<string | null>(null);
   const run = useCallback(
-    async (key: string, fn: () => Promise<unknown>, success?: string) => {
+    async function run(key: string, fn: () => Promise<unknown>, success?: string, undo?: () => Promise<unknown>): Promise<boolean> {
       setBusy(key);
       try {
         await fn();
-        if (success) toast(success, 'good');
+        if (success) toast(success, 'good', undo ? { label: 'Undo', run: () => { run(`${key}:undo`, undo, 'Undone.'); } } : undefined);
         if (nid) await invalidate(`net:${nid}`);
         return true;
       } catch (e: any) {

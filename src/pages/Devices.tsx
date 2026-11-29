@@ -1,11 +1,15 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
-import { Activity, Ban, Cable, Eye, Pause, Pin, Play, Power, Router, Search, ShieldBan, Smartphone, Wifi } from 'lucide-react';
+import { Activity, Ban, Cable, ClipboardCopy, Eye, Info, Pause, Pin, Play, Power, Router, Search, Share2, ShieldBan, Smartphone, Wifi } from 'lucide-react';
 import { useAction, useApp, useDevices, useGuard, useProfiles, useUsage24h } from '../state';
-import { bridge, eero } from '../lib/api';
+import { appApi, bridge, eero, macKey as noteKey } from '../lib/api';
 import { band, deviceName, fmtBytes, signalBars, signalDbm, timeAgo } from '../lib/format';
 import { Badge, Button, Card, CopyButton, Drawer, Empty, ErrorState, Field, Input, KV, PageHeader, Segmented, Select, SignalBars, Skeleton, Toggle, cx } from '../components/ui';
 import { DEVICE_TYPES, DeviceIcon } from '../components/DeviceIcon';
 import { invalidate } from '../lib/query';
+import { useContextMenu, type MenuItem } from '../components/ContextMenu';
+import { requestFocus, useFocusTarget } from '../lib/focus';
+import { useNotes } from '../lib/notes';
+import { DeviceNote, DeviceTimeline } from '../components/DeviceTimeline';
 
 type Filter = 'all' | 'online' | 'offline' | 'paused' | 'wireless' | 'wired' | 'guest' | 'blocked';
 type Sort = 'name' | 'usage' | 'signal' | 'ip';
@@ -34,6 +38,15 @@ export default function Devices() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('online');
   const [selected, setSelected] = useState<string | null>(null);
+  const notes = useNotes();
+  const menu = useContextMenu();
+  const deviceMenu = useDeviceMenu();
+  // Quick search and the map's "Show in device list" open a device here.
+  useFocusTarget('devices', (mac) => {
+    const d = devices?.find((x) => x.mac === mac);
+    if (d && !d.connected) setFilter('all');
+    setSelected(mac);
+  });
   const [view, setViewState] = useState(readView);
   const setView = (patch: Partial<typeof view>) => setViewState((v) => {
     const next = { ...v, ...patch };
@@ -95,7 +108,7 @@ export default function Devices() {
         case 'blocked': return d.blacklisted;
         default: return true;
       }
-    }).filter((d) => !t || [deviceName(d), d.hostname, d.manufacturer, d.ip, d.mac, d.source?.location, d.profile?.name].some((v) => String(v ?? '').toLowerCase().includes(t)));
+    }).filter((d) => !t || [deviceName(d), d.hostname, d.manufacturer, d.ip, d.mac, d.source?.location, d.profile?.name, notes[noteKey(d.mac)]].some((v) => String(v ?? '').toLowerCase().includes(t)));
     const byName = (a: any, b: any) => deviceName(a).localeCompare(deviceName(b));
     const cmp: Record<Sort, (a: any, b: any) => number> = {
       name: byName,
@@ -106,7 +119,7 @@ export default function Devices() {
     };
     return filtered.sort((a, b) => Number(b.connected) - Number(a.connected) || cmp[view.sort](a, b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [devices, q, filter, view.sort, byMac]);
+  }, [devices, q, filter, view.sort, byMac, notes]);
 
   const groups = useMemo(() => {
     if (!view.group) return [{ key: 'all', label: '', items: rows }];
@@ -151,7 +164,7 @@ export default function Devices() {
         <div className="toolbar dv-toolbar">
           <div className="search" style={{ flex: '1 1 220px', maxWidth: 320 }}>
             <Search size={15} />
-            <Input placeholder="Search name, IP, MAC, maker…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input placeholder="Search name, IP, MAC, maker, note…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <Segmented<Filter> value={filter} onChange={setFilter} options={[
             { value: 'online', label: 'Online', count: counts.online },
@@ -192,7 +205,8 @@ export default function Devices() {
                     {g.items.map((d) => {
                       const u = used(d);
                       return (
-                        <tr key={d.mac} className={cx('clickable', !d.connected && 'dv-off')} onClick={() => setSelected(d.mac)}>
+                        <tr key={d.mac} className={cx('clickable', !d.connected && 'dv-off')} onClick={() => setSelected(d.mac)}
+                          onContextMenu={(e) => menu.open(e, deviceMenu(d, { from: 'devices', openDetails: () => setSelected(d.mac) }))}>
                           <td>
                             <div className="cell-main">
                               <DeviceIcon d={d} />
@@ -232,10 +246,10 @@ export default function Devices() {
                           <td className="actions" onClick={(e) => e.stopPropagation()}>
                             {d.blacklisted ? null : d.paused ? (
                               <Button size="sm" variant="primary" icon={Play} loading={busy === `pause:${d.mac}`}
-                                onClick={() => run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: false }), `${deviceName(d)} resumed.`)}>Resume</Button>
+                                onClick={() => run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: false }), `${deviceName(d)} resumed.`, () => eero.updateDevice(nid!, d, { paused: true }))}>Resume</Button>
                             ) : (
                               <Button size="sm" variant="ghost" icon={Pause} className="dv-pause" loading={busy === `pause:${d.mac}`} title={`Pause internet for ${deviceName(d)}`} aria-label={`Pause internet for ${deviceName(d)}`}
-                                onClick={() => run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: true }), `${deviceName(d)} paused.`)} />
+                                onClick={() => run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: true }), `${deviceName(d)} paused.`, () => eero.updateDevice(nid!, d, { paused: false }))} />
                             )}
                           </td>
                         </tr>
@@ -249,6 +263,7 @@ export default function Devices() {
         )}
       </Card>
       <DeviceDrawer device={current} onClose={() => setSelected(null)} />
+      {menu.element}
     </div>
   );
 }
@@ -270,11 +285,10 @@ function DvTile({ icon: Icon, label, value, sub, tone, active, onClick }: { icon
  * Wake-on-LAN for an offline device: Zero+ sends the "wake up" packet from this PC across the
  * home network. Works for wired devices that have Wake-on-LAN switched on.
  */
-export function WakeButton({ d, compact }: { d: any; compact?: boolean }) {
+export function useWake() {
   const { toast, mode } = useApp();
   const [busy, setBusy] = useState(false);
-  const wired = d.wireless === false || d.connection_type === 'wired';
-  const wake = async () => {
+  const wake = async (d: any) => {
     if (mode === 'demo' || !bridge?.app.wake) return toast('Wake-on-LAN works with a real network in the desktop app.', 'info');
     setBusy(true);
     try {
@@ -287,12 +301,56 @@ export function WakeButton({ d, compact }: { d: any; compact?: boolean }) {
       setBusy(false);
     }
   };
+  return { wake, busy };
+}
+
+export function WakeButton({ d, compact }: { d: any; compact?: boolean }) {
+  const { wake: send, busy } = useWake();
+  const wired = d.wireless === false || d.connection_type === 'wired';
+  const wake = () => send(d);
   return (
     <div className={compact ? undefined : 'dv-wake'}>
       <Button icon={Power} variant={compact ? 'secondary' : 'primary'} size={compact ? 'sm' : undefined} loading={busy} onClick={wake}>Wake up</Button>
       {!compact && <span>{wired ? 'Sends a Wake-on-LAN signal. The device needs Wake-on-LAN switched on.' : 'Wake-on-LAN usually only works over Ethernet, so this Wi‑Fi device may not respond.'}</span>}
     </div>
   );
+}
+
+/**
+ * The right-click menu for a device, shared by the device list and the network map.
+ * Every change has an Undo on its toast; blocking still asks first.
+ */
+export function useDeviceMenu() {
+  const { nid, go, toast } = useApp();
+  const { run } = useAction();
+  const guard = useGuard();
+  const { wake } = useWake();
+  const copy = (label: string, text?: string) => { if (text) appApi.copy(text).then(() => toast(`${label} copied.`, 'good'), () => {}); };
+  return (d: any, opts: { from: 'devices' | 'map'; openDetails(): void }): MenuItem[] => {
+    const name = deviceName(d);
+    const pausable = !d.blacklisted;
+    return [
+      { label: 'Details', icon: Info, onSelect: opts.openDetails },
+      opts.from === 'devices'
+        ? { label: 'Show on network map', icon: Share2, onSelect: () => { requestFocus('map', d.mac); go('map'); } }
+        : { label: 'Show in device list', icon: Smartphone, onSelect: () => { requestFocus('devices', d.mac); go('devices'); } },
+      'separator',
+      ...(pausable ? [{
+        label: d.paused ? 'Resume internet' : 'Pause internet', icon: d.paused ? Play : Pause,
+        onSelect: () => { const was = !!d.paused; run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: !was }), `${name} ${was ? 'resumed' : 'paused'}.`, () => eero.updateDevice(nid!, d, { paused: was })); },
+      } as MenuItem] : []),
+      ...(!d.connected && d.mac ? [{ label: 'Wake up', icon: Power, onSelect: () => wake(d), hint: 'Wake-on-LAN' } as MenuItem] : []),
+      { label: 'Copy IP address', icon: ClipboardCopy, disabled: !d.ip, onSelect: () => copy('IP address', d.ip) },
+      { label: 'Copy MAC address', icon: ClipboardCopy, disabled: !d.mac, onSelect: () => copy('MAC address', d.mac) },
+      'separator',
+      d.blacklisted
+        ? { label: 'Unblock', icon: Ban, onSelect: () => run('block', () => eero.unblockDevice(nid!, d), `${name} unblocked.`, () => eero.blockDevice(nid!, d)) }
+        : { label: 'Block device…', icon: Ban, danger: true, onSelect: async () => {
+          if (await guard({ title: `Block ${name}?`, body: 'This device will be kicked off and can’t rejoin your network until you unblock it.', confirmLabel: 'Block device', danger: true }))
+            run('block', () => eero.blockDevice(nid!, d), `${name} blocked.`, () => eero.unblockDevice(nid!, d));
+        } },
+    ];
+  };
 }
 
 function DeviceDrawer({ device: d, onClose }: { device: any; onClose(): void }) {
@@ -333,16 +391,22 @@ function DeviceDrawer({ device: d, onClose }: { device: any; onClose(): void }) 
           {!d.connected && <WakeButton d={d} />}
           <div className="dv-actions">
             <Button icon={d.paused ? Play : Pause} variant={d.paused ? 'primary' : 'secondary'} loading={busy === 'pause'} disabled={d.blacklisted}
-              onClick={() => run('pause', () => eero.updateDevice(nid!, d, { paused: !d.paused }), d.paused ? 'Internet resumed.' : 'Internet paused.')}>
+              onClick={() => { const was = !!d.paused; run('pause', () => eero.updateDevice(nid!, d, { paused: !was }), was ? 'Internet resumed.' : 'Internet paused.', () => eero.updateDevice(nid!, d, { paused: was })); }}>
               {d.paused ? 'Resume internet' : 'Pause internet'}
             </Button>
             <Button icon={Ban} variant="danger" loading={busy === 'block'} onClick={async () => {
-              if (d.blacklisted) return run('block', () => eero.unblockDevice(nid!, d), 'Device unblocked.');
+              if (d.blacklisted) return run('block', () => eero.unblockDevice(nid!, d), 'Device unblocked.', () => eero.blockDevice(nid!, d));
               if (await guard({ title: `Block ${deviceName(d)}?`, body: 'This device will be kicked off and can’t rejoin your network until you unblock it.', confirmLabel: 'Block device', danger: true }))
-                run('block', () => eero.blockDevice(nid!, d), 'Device blocked.');
+                run('block', () => eero.blockDevice(nid!, d), 'Device blocked.', () => eero.unblockDevice(nid!, d));
             }}>{d.blacklisted ? 'Unblock' : 'Block device'}</Button>
             <Button icon={Pin} variant="ghost" onClick={() => { close(); go('reservations'); }}>Reserve an IP for this device</Button>
           </div>
+
+          <h4 className="dv-section">Last 7 days</h4>
+          <DeviceTimeline d={d} />
+
+          <h4 className="dv-section">Your note</h4>
+          <DeviceNote d={d} />
 
           <h4 className="dv-section">Settings</h4>
           <Field label="Nickname" hint="Shown everywhere in Zero+ and the eero app.">
@@ -358,7 +422,7 @@ function DeviceDrawer({ device: d, onClose }: { device: any; onClose(): void }) 
                 options={DEVICE_TYPES.some((t) => t.value === (d.device_type ?? 'generic')) ? DEVICE_TYPES : [...DEVICE_TYPES, { value: d.device_type, label: d.device_type }]} />
             </Field>
             <Field label="Profile">
-              <Select value={d.profile?.url ?? ''} onChange={(v) => run('profile', () => eero.setDeviceProfile(nid!, d, v || null), 'Profile updated.')}
+              <Select value={d.profile?.url ?? ''} onChange={(v) => { const before = d.profile?.url ?? null; run('profile', () => eero.setDeviceProfile(nid!, d, v || null), 'Profile updated.', () => eero.setDeviceProfile(nid!, d, before)); }}
                 options={[{ value: '', label: 'No profile' }, ...(profiles ?? []).map((p) => ({ value: p.url, label: p.name }))]} />
             </Field>
           </div>

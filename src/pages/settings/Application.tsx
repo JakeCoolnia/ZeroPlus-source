@@ -7,7 +7,7 @@ import { fmtBytes, timeAgo } from '../../lib/format';
 import { ACCENT_PRESETS, applyTheme, isHex } from '../../lib/theme';
 import { RELEASES } from '../../lib/releases';
 import { WhatsNewDialog } from '../../components/WhatsNew';
-import { Badge, Button, Card, KV, Meter, Notice, PageHeader, Segmented, Select, SettingRow, Toggle, cx } from '../../components/ui';
+import { Badge, Button, Card, Input, KV, Meter, Notice, PageHeader, Segmented, Select, SettingRow, Toggle, cx } from '../../components/ui';
 
 export default function Application() {
   const { prefs, updatePrefs, toast, signOut, account, mode } = useApp();
@@ -198,6 +198,20 @@ export default function Application() {
             <SettingRow title="Desktop alerts" desc="Master switch for the alerts on the right.">
               <Toggle checked={prefs.alertsEnabled} onChange={(v) => updatePrefs({ alertsEnabled: v })} label="Alerts" />
             </SettingRow>
+            <SettingRow title="Quiet hours" desc="No network alerts between these times, for example overnight. The tray icon still shows problems.">
+              <Toggle checked={prefs.quietHours} disabled={!prefs.alertsEnabled} onChange={(v) => updatePrefs({ quietHours: v })} label="Quiet hours" />
+            </SettingRow>
+            {prefs.quietHours && prefs.alertsEnabled && (
+              <>
+                <div className="quiet-times">
+                  <label>From <Input type="time" value={prefs.quietStart} aria-label="Quiet hours start" onChange={(e) => e.target.value && updatePrefs({ quietStart: e.target.value })} /></label>
+                  <label>to <Input type="time" value={prefs.quietEnd} aria-label="Quiet hours end" onChange={(e) => e.target.value && updatePrefs({ quietEnd: e.target.value })} /></label>
+                </div>
+                <SettingRow title="Still tell me if the internet goes down" desc="Lets the most important alert through during quiet hours.">
+                  <Toggle checked={prefs.quietAllowInternet} onChange={(v) => updatePrefs({ quietAllowInternet: v })} label="Allow internet alerts" />
+                </SettingRow>
+              </>
+            )}
           </div>
           <div>
             {([
@@ -215,7 +229,8 @@ export default function Application() {
         </div>
       </Card>
 
-      <Card title="Publishing updates" icon={Rocket} subtitle="How to push a new version to every installed copy">
+      {/* Developer notes: only in a development build, never in the installed app. */}
+      {info && !info.packaged && <Card title="Publishing updates" icon={Rocket} subtitle="How to push a new version to every installed copy (shown in development builds only)">
         <ol style={{ margin: 0, paddingLeft: 20, color: 'var(--text-2)', lineHeight: 1.9 }}>
           <li>Set <span className="mono">build.publish.owner</span> and <span className="mono">repo</span> in <span className="mono">package.json</span> to your GitHub repository.</li>
           <li>Raise <span className="mono">version</span> in <span className="mono">package.json</span> (for example 1.0.0 → 1.1.0).</li>
@@ -223,7 +238,7 @@ export default function Application() {
         </ol>
         <div className="code mt-8">{'$env:GH_TOKEN = "<your token>"\nnpm run release'}</div>
         <p className="muted mt-8" style={{ fontSize: 12.5 }}>Installed copies find the new GitHub Release on their next check, download it, and install it when restarted.</p>
-      </Card>
+      </Card>}
     </div>
   );
 }

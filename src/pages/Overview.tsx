@@ -155,7 +155,7 @@ export default function Overview() {
                       <span>{p.paused ? 'Paused' : 'Online'} · {n} device{n === 1 ? '' : 's'}</span>
                     </div>
                     <Toggle checked={!p.paused} disabled={busy === `pause:${p.url}`} label={`${p.name} internet`}
-                      onChange={(on) => run(`pause:${p.url}`, () => eero.updateProfile(nid!, p, { paused: !on }), on ? `${p.name} resumed.` : `${p.name} paused.`)} />
+                      onChange={(on) => run(`pause:${p.url}`, () => eero.updateProfile(nid!, p, { paused: !on }), on ? `${p.name} resumed.` : `${p.name} paused.`, () => eero.updateProfile(nid!, p, { paused: on }))} />
                   </div>
                 );
               })}

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Gauge, Globe, MapPin, Server } from 'lucide-react';
-import { useApp, useNetwork, useSpeedHistory } from '../state';
+import { useApp, useNetwork } from '../state';
 import { fmtNum, routerMode, speedValue, timeAgo, wanType } from '../lib/format';
 import { Badge, Button, Card, CopyButton, Field, Input, KV, PageHeader, Skeleton, cx } from '../components/ui';
 import { LineChart } from '../components/Charts';
 import { DataCapCard } from '../components/DataCap';
 import { OutagesCard } from '../components/Outages';
+import { SpeedTestsCard, useSpeedRows } from '../components/SpeedTests';
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
@@ -45,15 +46,12 @@ function PlanCard({ down, up }: { down: number | null; up: number | null }) {
 export default function Internet() {
   const { speedtest } = useApp();
   const { data: net } = useNetwork();
-  const { data: history, error: histErr } = useSpeedHistory();
+  // eero's history plus every result Zero+ has logged on this PC.
+  const { rows: speedRows, loading: histLoading, error: histErr } = useSpeedRows();
   const down = speedValue(net?.speed?.down);
   const up = speedValue(net?.speed?.up);
   const ispUp = net?.health?.internet?.isp_up !== false;
-  const rows = (history ?? []).map((h) => ({
-    date: h.date,
-    down: h.down_mbps ?? speedValue(h.down_mbps ?? h.down).value ?? 0,
-    up: h.up_mbps ?? speedValue(h.up).value ?? 0,
-  }));
+  const rows = speedRows.filter((r) => Date.parse(r.at) >= Date.now() - 90 * 86400e3).map((r) => ({ date: r.at, down: r.down, up: r.up }));
   const publicIp = net?.ip_settings?.public_ip ?? net?.wan_ip;
 
   return (
@@ -92,18 +90,19 @@ export default function Internet() {
       </div>
 
       <PlanCard down={down.value} up={up.value} />
+      <div className="mt-16"><SpeedTestsCard rows={speedRows} /></div>
 
       <DataCapCard />
       <div className="mt-16"><OutagesCard /></div>
 
       <div className="grid g-2">
-        <Card title="Download history" icon={ArrowDown} subtitle="Speed test results, Mbps">
-          {!history && !histErr ? <Skeleton h={180} /> : rows.length ? (
+        <Card title="Download history" icon={ArrowDown} subtitle="Speed test results, last 90 days, Mbps">
+          {histLoading ? <Skeleton h={180} /> : rows.length ? (
             <LineChart data={rows.map((r) => ({ x: r.date, y: r.down }))} xLabel={shortDate} unit="Mbps" color="var(--series-1)" />
           ) : <div className="chart-empty">{histErr ? 'Speed history isn’t available for this network.' : 'Run a speed test to start a history.'}</div>}
         </Card>
-        <Card title="Upload history" icon={ArrowUp} subtitle="Speed test results, Mbps">
-          {!history && !histErr ? <Skeleton h={180} /> : rows.length ? (
+        <Card title="Upload history" icon={ArrowUp} subtitle="Speed test results, last 90 days, Mbps">
+          {histLoading ? <Skeleton h={180} /> : rows.length ? (
             <LineChart data={rows.map((r) => ({ x: r.date, y: r.up }))} xLabel={shortDate} unit="Mbps" color="var(--series-1)" />
           ) : <div className="chart-empty">{histErr ? 'Speed history isn’t available for this network.' : 'Run a speed test to start a history.'}</div>}
         </Card>

@@ -28,6 +28,8 @@ import Backup from './pages/settings/Backup';
 import NetworkMap from './pages/NetworkMap';
 import { BrandMark } from './components/BrandMark';
 import { WhatsNewOnLaunch } from './components/WhatsNew';
+import { PageErrorBoundary } from './components/ErrorBoundary';
+import { QuickSearch, QuickSearchButton } from './components/QuickSearch';
 
 export const NAV = [
   {
@@ -90,6 +92,7 @@ function Shell() {
         <header className="topbar drag">
           <div className="crumbs"><span>{current.section}</span><span>/</span><b>{current.label}</b></div>
           <div className="topbar-right">
+            <QuickSearchButton />
             {mode === 'demo' && <span className="demo-pill" title="You are exploring sample data. Changes are not sent to eero.">Demo mode</span>}
             <UpdatedAgo />
             <NotificationsBell />
@@ -98,10 +101,11 @@ function Shell() {
           </div>
         </header>
         <div className="content" ref={contentRef}>
-          <Page key={current.id} />
+          <PageErrorBoundary key={current.id} page={current.label}><Page /></PageErrorBoundary>
         </div>
       </main>
       <WhatsNewOnLaunch />
+      <QuickSearch />
     </div>
   );
 }
@@ -221,7 +225,8 @@ function NotificationsBell() {
       <Drawer open={open} title="Notifications" onClose={() => setOpen(false)}
         footer={tab === 'list' && unread ? <Button variant="primary" icon={Check} loading={busy === 'read'} onClick={() => run('read', () => eeroMore.markRead(nid!), 'All marked read.')}>Mark all read</Button> : undefined}>
         <Segmented<'list' | 'settings'> value={tab} onChange={setTab} options={[{ value: 'list', label: 'History' }, { value: 'settings', label: 'Alert settings' }]} />
-        <div className="mt-16">
+        {/* Built only while the panel is open (the top bar re-renders often). */}
+        {open && <div className="mt-16">
           {tab === 'list' ? (
             loading ? <Skeleton h={200} /> : !(items ?? []).length ? <Empty icon={Bell} title="No notifications" /> : (
               <div className="feed">
@@ -242,7 +247,7 @@ function NotificationsBell() {
               <Toggle checked={!!settings[k]} disabled={busy === `a:${k}`} label={k} onChange={(v) => run(`a:${k}`, () => eeroMore.setNotificationSettings(nid!, { [k]: v }), 'Alert setting saved.')} />
             </SettingRow>
           ))}
-        </div>
+        </div>}
       </Drawer>
     </>
   );
@@ -258,6 +263,7 @@ function Toasts() {
           <div key={t.id} className={`toast toast-${t.tone}`} role="status">
             <Icon size={16} />
             <span>{t.text}</span>
+            {t.action && <button type="button" className="toast-action" onClick={() => { dismissToast(t.id); t.action!.run(); }}>{t.action.label}</button>}
             <button className="icon-btn" onClick={() => dismissToast(t.id)} aria-label="Dismiss"><X size={13} /></button>
           </div>
         );

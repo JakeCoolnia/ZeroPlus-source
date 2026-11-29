@@ -4,6 +4,7 @@ import { useAction, useAlive, useApp, useDevices, useEeros, useGuard } from '../
 import { eero, eeroMore, list } from '../lib/api';
 import { TypedConfirm } from './settings/Account';
 import { useQuery } from '../lib/query';
+import { useFocusTarget } from '../lib/focus';
 import { deviceName, isOnline, timeAgo } from '../lib/format';
 import { Badge, Button, Card, CopyButton, Drawer, Empty, ErrorState, Field, Input, KV, PageHeader, SignalBars, Skeleton, StatusDot, cx } from '../components/ui';
 
@@ -203,6 +204,13 @@ export default function Eeros() {
   const { run, busy } = useAction();
   const guard = useGuard();
   const [detail, setDetail] = useState<any>(null);
+  // Quick search opens an eero here (once the list has loaded).
+  const [focusUrl, setFocusUrl] = useState<string | null>(null);
+  useFocusTarget('eeros', setFocusUrl);
+  useEffect(() => {
+    const e = focusUrl && eeros?.find((x) => x.url === focusUrl);
+    if (e) { setDetail(e); setFocusUrl(null); }
+  }, [focusUrl, eeros]);
 
   const reboot = async (e: any) => {
     if (await guard({ title: `Restart ${e.location}?`, body: 'Devices connected to this eero will move to another eero or drop briefly.', confirmLabel: 'Restart', danger: true }))

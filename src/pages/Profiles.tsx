@@ -70,7 +70,7 @@ export default function Profiles() {
                       run(`del:${p.url}`, () => eero.deleteProfile(nid!, p), 'Profile deleted.');
                   }} />
                   <Toggle checked={!p.paused} label={`${p.name} internet`} disabled={busy === `pause:${p.url}`}
-                    onChange={(on) => run(`pause:${p.url}`, () => eero.updateProfile(nid!, p, { paused: !on }), on ? `${p.name} resumed.` : `${p.name} paused.`)} />
+                    onChange={(on) => run(`pause:${p.url}`, () => eero.updateProfile(nid!, p, { paused: !on }), on ? `${p.name} resumed.` : `${p.name} paused.`, () => eero.updateProfile(nid!, p, { paused: on }))} />
                 </div>
                 <div className="chips">
                   {m.slice(0, 6).map((d) => {
@@ -108,7 +108,7 @@ export default function Profiles() {
             <Button size="sm" icon={CalendarClock} onClick={() => setSchedulesFor(unassigned)}>Schedules</Button>
             <Toggle checked={!unassigned.paused} label="Unassigned internet" disabled={busy === 'unassigned'} onChange={async (on) => {
               if (!on && !(await guard({ title: 'Pause every unassigned device?', body: `${unassignedDevices.length} devices lose internet until you resume them, including TVs and smart home gear.`, confirmLabel: 'Pause all', danger: true }))) return;
-              run('unassigned', () => eero.updateProfile(nid!, unassigned, { paused: !on }), on ? 'Unassigned devices resumed.' : 'Unassigned devices paused.');
+              run('unassigned', () => eero.updateProfile(nid!, unassigned, { paused: !on }), on ? 'Unassigned devices resumed.' : 'Unassigned devices paused.', () => eero.updateProfile(nid!, unassigned, { paused: on }));
             }} />
           </>}>
           <div className="chips">

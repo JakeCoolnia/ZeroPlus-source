@@ -7,7 +7,7 @@ import { Badge, Button, Card, Empty, Skeleton } from './ui';
 const DAY = 86400e3;
 
 /** Sample outages for demo mode. */
-function demoOutages(): Outage[] {
+export function demoOutages(): Outage[] {
   const at = (daysAgo: number, h: number, m: number) => { const d = new Date(Date.now() - daysAgo * DAY); d.setHours(h, m, 0, 0); return d; };
   const span = (s: Date, mins: number): Outage => ({ start: s.toISOString(), end: new Date(s.getTime() + mins * 60e3).toISOString(), detectedBy: 'local' });
   return [span(at(26, 2, 14), 38), span(at(19, 19, 41), 6), span(at(11, 7, 3), 3), span(at(4, 22, 30), 52), span(at(1, 13, 12), 2)];

@@ -14,6 +14,13 @@
  * every 30 seconds for a more precise end time.
  * Its memory lives in monitor.json so a restart doesn't re-announce everything, and the first
  * read only learns the network (no alerts).
+ *
+ * Each check also:
+ *   - logs every new eero speed test result (speedlog.json), whoever started it, and starts a
+ *     speed test itself when automatic tests are on and none has run for that long
+ *   - records when each device is online (timeline.json, last 30 days)
+ *   - reports a one-line status ("Internet is down", "1 eero offline") for the tray icon
+ * Alerts respect the master switch, each alert's own switch, and quiet hours.
  */
 const { execFile } = require('child_process');
 
@@ -21,12 +28,37 @@ const POLL_MS = 2 * 60 * 1000;
 const FAST_POLL_MS = 30 * 1000;
 const CAP_EVERY_MS = 60 * 60 * 1000;
 const STALE_MS = 10 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
+const TIMELINE_DAYS = 30;
+const MAX_SPANS = 800; // per device; plenty for 30 days of comings and goings
+const MAX_SPEED_LOG = 3000;
 
 const list = (x) => (Array.isArray(x) ? x : Array.isArray(x?.data) ? x.data : []);
 const macKey = (m) => String(m ?? '').replace(/[:-]/g, '').toLowerCase();
 const nameOf = (d) => d?.nickname || d?.display_name || d?.hostname || d?.manufacturer || d?.mac || 'A device';
 const online = (s) => ['green', 'online', 'connected', 'up', 'ok'].includes(String(s ?? '').toLowerCase());
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+
+/** A speed from eero ({ value, units } or a number) in Mbps. */
+function mbps(v) {
+  const value = typeof v === 'number' ? v : Number(v?.value);
+  if (!Number.isFinite(value)) return null;
+  const units = String(v?.units ?? 'Mbps');
+  return Math.round((/^g/i.test(units) ? value * 1000 : /^k/i.test(units) ? value / 1000 : value) * 10) / 10;
+}
+
+const toMinutes = (s) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(s ?? ''));
+  return m ? Math.min(23, Number(m[1])) * 60 + Math.min(59, Number(m[2])) : null;
+};
+/** True during quiet hours (which may run past midnight, e.g. 22:00 to 07:00). */
+function inQuietHours(prefs, now = new Date()) {
+  if (!prefs?.quietHours) return false;
+  const a = toMinutes(prefs.quietStart), b = toMinutes(prefs.quietEnd);
+  if (a === null || b === null || a === b) return false;
+  const t = now.getHours() * 60 + now.getMinutes();
+  return a < b ? t >= a && t < b : t >= a || t < b;
+}
 
 /** Start of the current billing month in local time, given the day it resets. */
 function cycleStart(resetDay, now = new Date()) {
@@ -52,10 +84,11 @@ function ping(ip) {
 }
 
 class Monitor {
-  constructor({ client, store, notify }) {
+  constructor({ client, store, notify, onStatus }) {
     this.client = client;
     this.store = store;
     this.notify = notify; // (title, body, page?) => void
+    this.onStatus = onStatus; // (problem: string | null) => void, for the tray icon
     this.timer = null;
     this.fastTimer = null;
     this.lastCap = 0;
@@ -67,6 +100,18 @@ class Monitor {
     const run = () => this.tick().catch((e) => console.warn('[monitor]', e?.message));
     setTimeout(run, 20_000);
     this.timer = setInterval(run, POLL_MS);
+  }
+
+  /**
+   * Raise a network alert, unless alerts are off or it's quiet hours. `kind` is the alert's own
+   * setting: internet, eero, device, presence or cap.
+   */
+  alert(kind, prefs, title, body, page) {
+    const own = { internet: 'alertInternet', eero: 'alertEeroOffline', device: 'alertNewDevice', presence: 'alertPresence', cap: 'alertDataCap' }[kind];
+    if (!prefs.alertsEnabled || (own && !prefs[own])) return false;
+    if (inQuietHours(prefs) && !(kind === 'internet' && prefs.quietAllowInternet)) return false;
+    this.notify(title, body, page);
+    return true;
   }
 
   async networkId(prefs) {
@@ -88,8 +133,8 @@ class Monitor {
     if (up && open) open.end = now;
     if ((!up && !open) || (up && open)) this.store.setOutages(outages);
 
-    if (!quiet && prefs.alertsEnabled && prefs.alertInternet && up !== state.internetUp) {
-      this.notify(up ? 'Internet is back' : 'Internet is down', up ? `${netName} is online again.` : `${netName} lost its internet connection.`, 'internet');
+    if (!quiet && up !== state.internetUp) {
+      this.alert('internet', prefs, up ? 'Internet is back' : 'Internet is down', up ? `${netName} is online again.` : `${netName} lost its internet connection.`, 'internet');
     }
     state.internetUp = up;
 
@@ -109,11 +154,13 @@ class Monitor {
   }
 
   async tick() {
-    if (this.running || !this.store.getToken()) return;
+    if (this.running) return;
+    if (!this.store.getToken()) { this.onStatus?.(null); return; }
     const prefs = this.store.getPrefs();
     const watched = Array.isArray(prefs.watched) ? prefs.watched : [];
     this.running = true;
     let state = this.store.getMonitorState();
+    const prevCheck = state.lastCheck;
     try {
       // Inside the try: if anything here throws, `running` must still be reset below,
       // or the monitor would stop for good.
@@ -140,8 +187,8 @@ class Monitor {
         const id = String(e.url ?? e.serial);
         const isUp = online(e.status);
         const was = state.eeros[id];
-        if (alerts && prefs.alertEeroOffline && was !== undefined && was !== isUp) {
-          this.notify(isUp ? `${e.location} eero is back online` : `${e.location} eero is offline`, isUp ? 'Devices can use it again.' : 'Devices nearby may lose Wi‑Fi until it reconnects.', 'eeros');
+        if (alerts && was !== undefined && was !== isUp) {
+          this.alert('eero', prefs, isUp ? `${e.location} eero is back online` : `${e.location} eero is offline`, isUp ? 'Devices can use it again.' : 'Devices nearby may lose Wi‑Fi until it reconnects.', 'eeros');
         }
         state.eeros[id] = isUp;
       }
@@ -149,9 +196,9 @@ class Monitor {
       // New devices
       const known = new Set(state.known);
       const fresh = devices.filter((d) => d.mac && !known.has(macKey(d.mac)));
-      if (alerts && prefs.alertNewDevice && fresh.length) {
-        if (fresh.length <= 3) for (const d of fresh) this.notify('New device joined', `${nameOf(d)}${d.manufacturer && d.manufacturer !== nameOf(d) ? ` (${d.manufacturer})` : ''} joined ${netName}.`, 'devices');
-        else this.notify(`${fresh.length} new devices joined`, fresh.slice(0, 4).map(nameOf).join(', ') + '…', 'devices');
+      if (alerts && fresh.length) {
+        if (fresh.length <= 3) for (const d of fresh) this.alert('device', prefs, 'New device joined', `${nameOf(d)}${d.manufacturer && d.manufacturer !== nameOf(d) ? ` (${d.manufacturer})` : ''} joined ${netName}.`, 'devices');
+        else this.alert('device', prefs, `${fresh.length} new devices joined`, fresh.slice(0, 4).map(nameOf).join(', ') + '…', 'devices');
       }
       for (const d of fresh) known.add(macKey(d.mac));
       state.known = [...known];
@@ -167,14 +214,19 @@ class Monitor {
         else if (p.pending === home) {
           p.home = home;
           p.pending = null;
-          if (!first && prefs.alertPresence) this.notify(home ? `${w.name || nameOf(d)} is home` : `${w.name || nameOf(d)} left`, home ? `Connected to ${d?.source?.location ?? 'your network'}.` : `Disconnected from ${netName}.`, 'devices');
+          if (!first) this.alert('presence', prefs, home ? `${w.name || nameOf(d)} is home` : `${w.name || nameOf(d)} left`, home ? `Connected to ${d?.source?.location ?? 'your network'}.` : `Disconnected from ${netName}.`, 'devices');
         } else p.pending = home;
         state.presence[k] = p;
       }
       for (const k of Object.keys(state.presence)) if (!watched.some((w) => macKey(w.mac) === k)) delete state.presence[k];
 
+      // History kept on this PC: device timeline and speed results; then maybe a scheduled test.
+      this.recordTimeline(devices, prevCheck);
+      this.recordSpeed(net, state);
+      await this.maybeSpeedTest(N, net, state, prefs);
+
       // Data cap (hourly)
-      if (prefs.capGB > 0 && prefs.alertDataCap && Date.now() - this.lastCap > CAP_EVERY_MS) {
+      if (prefs.capGB > 0 && prefs.alertsEnabled && prefs.alertDataCap && Date.now() - this.lastCap > CAP_EVERY_MS) {
         this.lastCap = Date.now();
         const start = cycleStart(prefs.capResetDay);
         const q = `start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(new Date().toISOString())}&cadence=hourly&timezone=${encodeURIComponent(net?.timezone?.value ?? '')}`;
@@ -187,7 +239,7 @@ class Monitor {
           if (state.cap.cycle !== cycle) state.cap = { cycle, level: 0 };
           const level = pct >= 100 ? 100 : pct >= 80 ? 80 : 0;
           if (level > state.cap.level) {
-            this.notify(level >= 100 ? 'Monthly data allowance used up' : 'Data allowance 80% used', `${(bytes / 1e9).toFixed(1)} GB of ${prefs.capGB} GB used this month.`, 'internet');
+            this.alert('cap', prefs, level >= 100 ? 'Monthly data allowance used up' : 'Data allowance 80% used', `${(bytes / 1e9).toFixed(1)} GB of ${prefs.capGB} GB used this month.`, 'internet');
             state.cap.level = level;
           }
         }
@@ -206,8 +258,79 @@ class Monitor {
       state.lastCheck = Date.now();
       try { this.store.setMonitorState(state); } catch (e) { console.warn('[monitor] could not save state:', e?.message); }
       this.running = false;
+      this.reportStatus(state);
     }
+  }
+
+  /** One line for the tray tooltip and badge, or null when all is well. */
+  reportStatus(state) {
+    if (!this.onStatus) return;
+    const problems = [];
+    if (state.internetUp === false) problems.push('Internet is down');
+    const down = Object.values(state.eeros ?? {}).filter((v) => v === false).length;
+    if (down) problems.push(`${down} eero${down === 1 ? '' : 's'} offline`);
+    try { this.onStatus(problems.length ? problems.join(' · ') : null); } catch { /* ignore */ }
+  }
+
+  /**
+   * When each device was online: { devices: { mac: { name, first, last, spans: [[start, end|null]] } } }.
+   * A gap while Zero+ wasn't running closes open spans at the last check, so it isn't shown as online.
+   */
+  recordTimeline(devices, prevCheck) {
+    const tl = this.store.readJson('timeline.json', null) ?? { devices: {} };
+    if (!tl.devices || typeof tl.devices !== 'object') tl.devices = {};
+    const now = Date.now();
+    const stale = !!prevCheck && now - prevCheck > STALE_MS;
+    const openSpan = (e) => (e.spans.length && e.spans[e.spans.length - 1][1] === null ? e.spans[e.spans.length - 1] : null);
+    const seen = new Set();
+    for (const d of devices) {
+      const k = macKey(d.mac);
+      if (!k) continue;
+      seen.add(k);
+      const e = (tl.devices[k] ??= { first: now, last: null, spans: [] });
+      e.name = nameOf(d);
+      let open = openSpan(e);
+      if (open && stale) { open[1] = prevCheck; open = null; }
+      if (d.connected) {
+        if (!open) e.spans.push([now, null]);
+        e.last = now;
+      } else if (open) open[1] = now;
+    }
+    const cutoff = now - TIMELINE_DAYS * DAY;
+    for (const [k, e] of Object.entries(tl.devices)) {
+      // Devices missing from eero's list: close their open span (devices in the list were handled above).
+      const open = openSpan(e);
+      if (open && !seen.has(k)) open[1] = stale ? prevCheck : now;
+      e.spans = e.spans.filter(([, end]) => end === null || end >= cutoff).slice(-MAX_SPANS);
+      if (!e.spans.length && (e.last ?? e.first) < now - 3 * TIMELINE_DAYS * DAY) delete tl.devices[k];
+    }
+    this.store.writeJson('timeline.json', tl);
+  }
+
+  /** Log eero's latest speed result once (eero's own history is short). */
+  recordSpeed(net, state) {
+    const sp = net?.speed;
+    const at = sp?.date;
+    if (!at || !Number.isFinite(Date.parse(at))) return;
+    const log = this.store.readJson('speedlog.json', []);
+    const rows = Array.isArray(log) ? log : [];
+    if (rows.slice(-20).some((r) => r.at === at)) return;
+    const scheduled = !!state.speedPendingAt && Date.parse(at) >= state.speedPendingAt - 60_000;
+    if (scheduled) state.speedPendingAt = null;
+    rows.push({ at, down: mbps(sp.down), up: mbps(sp.up), scheduled });
+    this.store.writeJson('speedlog.json', rows.slice(-MAX_SPEED_LOG));
+  }
+
+  /** Start a speed test when automatic tests are on and the last result (from anyone) is old enough. */
+  async maybeSpeedTest(N, net, state, prefs) {
+    const hours = Number(prefs.speedSchedule) || 0;
+    if (hours <= 0 || state.internetUp === false) return;
+    const last = Math.max(state.speedRunAt || 0, Date.parse(net?.speed?.date) || 0);
+    if (Date.now() - last < hours * 3600_000) return;
+    state.speedRunAt = Date.now();
+    state.speedPendingAt = Date.now();
+    await this.client.request('POST', `${N}/speedtest`).catch((e) => console.warn('[monitor] speed test:', e?.message));
   }
 }
 
-module.exports = { Monitor, cycleStart };
+module.exports = { Monitor, cycleStart, inQuietHours, mbps };

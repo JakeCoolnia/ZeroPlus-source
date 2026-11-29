@@ -5,7 +5,9 @@ import { eero } from '../lib/api';
 import { QUALITY, band, deviceName, fmtBytes, isOnline, signalBars, signalDbm, timeAgo } from '../lib/format';
 import { Badge, Button, Card, Empty, Input, KV, PageHeader, Segmented, SignalBars, Skeleton, Toggle, cx } from '../components/ui';
 import { deviceIcon } from '../components/DeviceIcon';
-import { WakeButton } from './Devices';
+import { WakeButton, useDeviceMenu } from './Devices';
+import { useContextMenu } from '../components/ContextMenu';
+import { useFocusTarget } from '../lib/focus';
 
 type BandFilter = 'all' | '2.4' | '5' | '6' | 'wired';
 const W = 1200;
@@ -30,6 +32,14 @@ export default function NetworkMap() {
   const [bandF, setBandF] = useState<BandFilter>('all');
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<{ kind: 'device' | 'eero'; id: string } | null>(null);
+  const menu = useContextMenu();
+  const deviceMenu = useDeviceMenu();
+  // "Show on network map" from the device list or quick search.
+  useFocusTarget('map', (mac) => {
+    if (devices?.find((x) => x.mac === mac && !x.connected)) setShowOffline(true);
+    setBandF('all');
+    setSelected({ kind: 'device', id: mac });
+  });
   const [hover, setHover] = useState<{ x: number; y: number; text: string[] } | null>(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const drag = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
@@ -173,7 +183,7 @@ export default function NetworkMap() {
     });
   };
   const onDown = (e: RPointerEvent<SVGSVGElement>) => {
-    if ((e.target as Element).closest('[data-node]')) return;
+    if (e.button !== 0 || (e.target as Element).closest('[data-node]')) return;
     drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
     (e.target as Element).setPointerCapture?.(e.pointerId);
   };
@@ -278,6 +288,7 @@ export default function NetworkMap() {
                     return (
                       <g key={d.mac} data-node transform={`translate(${p.x} ${p.y})`} className="map-click" opacity={dim ? 0.18 : 1}
                         onClick={() => setSelected({ kind: 'device', id: d.mac })}
+                        onContextMenu={(ev) => { setHover(null); setSelected({ kind: 'device', id: d.mac }); menu.open(ev, deviceMenu(d, { from: 'map', openDetails: () => setSelected({ kind: 'device', id: d.mac }) })); }}
                         onMouseMove={(ev) => showTip(ev, [name, d.connected ? (d.wireless === false ? 'Wired' : `${band(d) ?? 'Wi‑Fi'} · ${signalDbm(d) ?? '?'} dBm`) : `Offline · seen ${timeAgo(d.last_active)}`, d.ip ?? ''])}
                         onMouseLeave={() => setHover(null)}>
                         {isSel && <circle r={26} fill="url(#mapGlow)" />}
@@ -323,7 +334,7 @@ export default function NetworkMap() {
               <div className="map-actions mt-16">
                 {!sel.connected && <WakeButton d={sel} compact />}
                 <Button icon={sel.paused ? Play : Pause} variant={sel.paused ? 'primary' : 'secondary'} loading={busy === 'pause'} disabled={sel.blacklisted}
-                  onClick={() => run('pause', () => eero.updateDevice(nid!, sel, { paused: !sel.paused }), sel.paused ? 'Internet resumed.' : 'Internet paused.')}>{sel.paused ? 'Resume' : 'Pause'}</Button>
+                  onClick={() => { const d = sel, was = !!sel.paused; run('pause', () => eero.updateDevice(nid!, d, { paused: !was }), was ? 'Internet resumed.' : 'Internet paused.', () => eero.updateDevice(nid!, d, { paused: was })); }}>{sel.paused ? 'Resume' : 'Pause'}</Button>
                 <Button onClick={() => go('devices')}>Open in Devices</Button>
               </div>
             </>
@@ -340,10 +351,11 @@ export default function NetworkMap() {
               <Button className="mt-8" onClick={() => go('eeros')}>Open in eeros</Button>
             </>
           ) : (
-            <Empty icon={Share2} title="Click anything on the map">Pick a device or an eero to see its details here. Hover for a quick look.</Empty>
+            <Empty icon={Share2} title="Click anything on the map">Pick a device or an eero to see its details here. Hover for a quick look, or right-click a device for actions.</Empty>
           )}
         </Card>
       </div>
+      {menu.element}
     </div>
   );
 }
