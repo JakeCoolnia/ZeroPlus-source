@@ -37,9 +37,15 @@ export interface Bridge {
     fetchPublic(url: string): Promise<BridgeResult<any>>;
     testNotification(): Promise<BridgeResult<boolean>>;
     checkNow(): Promise<BridgeResult<boolean>>;
-    saveFile(name: string, content: string): Promise<BridgeResult<{ saved: boolean; path?: string }>>;
+    saveFile(name: string, content: string, kind?: { label: string; ext: string }): Promise<BridgeResult<{ saved: boolean; path?: string }>>;
     openFile(): Promise<BridgeResult<{ name: string; content: string } | null>>;
     onNavigate(cb: (page: string) => void): () => void;
+    /** Colours behind the window buttons, to match the theme. */
+    setTitleBar?(color: string, symbol: string): Promise<BridgeResult<boolean>>;
+    /** Sends a Wake-on-LAN magic packet to a MAC address on the home network. */
+    wake?(mac: string): Promise<BridgeResult<{ sent: number }>>;
+    outages?(): Promise<BridgeResult<Outage[]>>;
+    clearOutages?(): Promise<BridgeResult<boolean>>;
   };
   updater: {
     state(): Promise<BridgeResult<UpdaterState>>;
@@ -58,6 +64,10 @@ export interface AppInfo {
 export interface Prefs {
   autoCheckUpdates: boolean; autoDownloadUpdates: boolean; updateChannel: 'stable' | 'beta';
   refreshInterval: number; accent: string; confirmDangerous: boolean; lastNetworkId: string | null;
+  /** 'dark' | 'light' | 'oled' | 'system' (follow Windows). */
+  theme: 'dark' | 'light' | 'oled' | 'system';
+  /** Custom accent (#hex), used when accent is 'custom'. */
+  accentCustom: string;
   /** Internet plan you pay for (Mbps), stored on this PC only. 0 = not set. */
   planDown: number; planUp: number; planName: string;
   keepInTray: boolean; startAtLogin: boolean;
@@ -71,6 +81,8 @@ export interface UpdaterState {
   status: 'idle' | 'checking' | 'available' | 'none' | 'downloading' | 'downloaded' | 'error';
   version?: string; percent?: number; bytesPerSecond?: number; total?: number; message?: string; releaseNotes?: any; at?: string;
 }
+/** An internet outage seen by the background monitor (ISO times; end is null while ongoing). */
+export interface Outage { start: string; end: string | null; detectedBy: 'eero' | 'local'; approx?: boolean }
 export interface NetcheckResult { label: string; host: string; address: string | null; dnsMs: number | null; httpMs: number | null; ok: boolean; error: string | null }
 
 declare global {

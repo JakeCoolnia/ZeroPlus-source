@@ -5,6 +5,7 @@ import { eero } from '../lib/api';
 import { QUALITY, band, deviceName, fmtBytes, isOnline, signalBars, signalDbm, timeAgo } from '../lib/format';
 import { Badge, Button, Card, Empty, Input, KV, PageHeader, Segmented, SignalBars, Skeleton, Toggle, cx } from '../components/ui';
 import { deviceIcon } from '../components/DeviceIcon';
+import { WakeButton } from './Devices';
 
 type BandFilter = 'all' | '2.4' | '5' | '6' | 'wired';
 const W = 1200;
@@ -320,6 +321,7 @@ export default function NetworkMap() {
                 ['Profile', sel.profile?.name ?? 'None'],
               ]} />
               <div className="map-actions mt-16">
+                {!sel.connected && <WakeButton d={sel} compact />}
                 <Button icon={sel.paused ? Play : Pause} variant={sel.paused ? 'primary' : 'secondary'} loading={busy === 'pause'} disabled={sel.blacklisted}
                   onClick={() => run('pause', () => eero.updateDevice(nid!, sel, { paused: !sel.paused }), sel.paused ? 'Internet resumed.' : 'Internet paused.')}>{sel.paused ? 'Resume' : 'Pause'}</Button>
                 <Button onClick={() => go('devices')}>Open in Devices</Button>

@@ -157,7 +157,7 @@ export default function Login() {
 
   return (
     <div className="login">
-      <div className="login-art drag">
+      <div className="login-art drag scope-dark">
         <MeshBackdrop />
         <div className="login-brand">
           <BrandMark size={44} />

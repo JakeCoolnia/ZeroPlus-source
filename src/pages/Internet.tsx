@@ -5,6 +5,7 @@ import { fmtNum, routerMode, speedValue, timeAgo, wanType } from '../lib/format'
 import { Badge, Button, Card, CopyButton, Field, Input, KV, PageHeader, Skeleton, cx } from '../components/ui';
 import { LineChart } from '../components/Charts';
 import { DataCapCard } from '../components/DataCap';
+import { OutagesCard } from '../components/Outages';
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
@@ -93,6 +94,7 @@ export default function Internet() {
       <PlanCard down={down.value} up={up.value} />
 
       <DataCapCard />
+      <div className="mt-16"><OutagesCard /></div>
 
       <div className="grid g-2">
         <Card title="Download history" icon={ArrowDown} subtitle="Speed test results, Mbps">

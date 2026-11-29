@@ -8,6 +8,7 @@ const store = require('./store.cjs');
 const { EeroClient } = require('./eero-client.cjs');
 const { Monitor } = require('./monitor.cjs');
 const { drawIcon, drawIco } = require('./icon.cjs');
+const { wakeOnLan } = require('./wol.cjs');
 
 // Data lives in %APPDATA%\Zero+. The app used to be called MeshDeck, so on first launch an old
 // "MeshDeck" folder is moved across (sign-in, preferences, alert state and signal history all
@@ -93,18 +94,30 @@ function handle(channel, fn) {
 }
 
 // ---------- Window ----------
+/**
+ * Tells Windows-facing parts of Electron (dialogs, prefers-color-scheme) which theme Zero+ uses,
+ * and returns the title bar colours for it. The page then fine-tunes the bar via app:setTitleBar.
+ */
+function applyNativeTheme() {
+  const pref = store.getPrefs().theme;
+  nativeTheme.themeSource = pref === 'light' ? 'light' : pref === 'system' ? 'system' : 'dark';
+  const light = pref === 'light' || (pref === 'system' && !nativeTheme.shouldUseDarkColors);
+  if (light) return { color: '#f3f5f9', symbol: '#3a4357' };
+  return pref === 'oled' ? { color: '#000000', symbol: '#aab2c5' } : { color: '#090b10', symbol: '#aab2c5' };
+}
+
 function createWindow() {
-  nativeTheme.themeSource = 'dark';
+  const bar = applyNativeTheme();
   win = new BrowserWindow({
     width: 1380,
     height: 880,
     minWidth: 1040,
     minHeight: 660,
-    backgroundColor: '#090b10',
+    backgroundColor: bar.color,
     title: 'Zero+',
     show: false,
     titleBarStyle: 'hidden',
-    titleBarOverlay: process.platform === 'win32' ? { color: '#090b10', symbolColor: '#aab2c5', height: 44 } : undefined,
+    titleBarOverlay: process.platform === 'win32' ? { color: bar.color, symbolColor: bar.symbol, height: 44 } : undefined,
     trafficLightPosition: { x: 16, y: 14 },
     icon: iconPath(),
     webPreferences: {
@@ -339,13 +352,26 @@ function registerIpc() {
     const next = store.setPrefs(patch);
     applyUpdaterPrefs();
     if (patch && 'startAtLogin' in patch) applyLoginItem();
+    if (patch && 'theme' in patch) applyNativeTheme();
     return next;
   });
+  const HEX = /^#[0-9a-f]{6}$/i;
+  handle('app:setTitleBar', (color, symbol) => {
+    if (!win || process.platform !== 'win32' || !HEX.test(String(color)) || !HEX.test(String(symbol))) return false;
+    win.setTitleBarOverlay({ color, symbolColor: symbol, height: 44 });
+    win.setBackgroundColor(color);
+    return true;
+  });
+  handle('app:wake', (mac) => wakeOnLan(mac));
+  handle('app:outages', () => store.getOutages());
+  handle('app:clearOutages', () => { store.clearOutages(); return true; });
   handle('app:testNotification', () => { notify('Zero+ alerts are on', 'This is how network alerts will look.', 'application'); return true; });
   handle('app:checkNow', async () => { await monitor.tick(); return true; });
   // Save / open text files (backups) through the normal Windows dialogs.
-  handle('app:saveFile', async (defaultName, content) => {
-    const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), String(defaultName || 'zeroplus.json')), filters: [{ name: 'Zero+ backup', extensions: ['json'] }] });
+  handle('app:saveFile', async (defaultName, content, kind) => {
+    const ext = /^[a-z0-9]{1,5}$/i.test(String(kind?.ext ?? '')) ? String(kind.ext) : 'json';
+    const label = typeof kind?.label === 'string' && kind.label.length < 60 ? kind.label : 'Zero+ backup';
+    const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), String(defaultName || `zeroplus.${ext}`)), filters: [{ name: label, extensions: [ext] }] });
     if (r.canceled || !r.filePath) return { saved: false };
     fs.writeFileSync(r.filePath, String(content ?? ''), 'utf8');
     return { saved: true, path: r.filePath };

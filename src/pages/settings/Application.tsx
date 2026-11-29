@@ -1,22 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BrandMark } from '../../components/BrandMark';
-import { Bell, CircleCheck, Cpu, Download, FolderOpen, LogOut, Palette, RefreshCw, Rocket, RotateCcw, Settings2, UserRound } from 'lucide-react';
+import { Bell, CircleCheck, Cpu, Download, FolderOpen, LogOut, Palette, Pipette, RefreshCw, Rocket, RotateCcw, Settings2, UserRound } from 'lucide-react';
 import { useApp } from '../../state';
-import { appApi, bridge, isDesktop, unwrap, type AppInfo, type UpdaterState } from '../../lib/api';
+import { appApi, bridge, isDesktop, unwrap, type AppInfo, type Prefs, type UpdaterState } from '../../lib/api';
 import { fmtBytes, timeAgo } from '../../lib/format';
-import { Badge, Button, Card, KV, Meter, Notice, PageHeader, Segmented, Select, SettingRow, Toggle } from '../../components/ui';
-
-const ACCENTS = [
-  { id: 'blue', color: '#3d9bff' },
-  { id: 'violet', color: '#a78bfa' },
-  { id: 'teal', color: '#2dd4bf' },
-  { id: 'green', color: '#4ade80' },
-  { id: 'amber', color: '#fbbf24' },
-  { id: 'rose', color: '#fb7185' },
-];
+import { ACCENT_PRESETS, applyTheme, isHex } from '../../lib/theme';
+import { Badge, Button, Card, KV, Meter, Notice, PageHeader, Segmented, Select, SettingRow, Toggle, cx } from '../../components/ui';
 
 export default function Application() {
   const { prefs, updatePrefs, toast, signOut, account, mode } = useApp();
+  // The colour picker fires continuously while dragging: preview live, save once it settles.
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(saveTimer.current), []);
+  const setCustom = (hex: string) => {
+    applyTheme(prefs.theme, 'custom', hex);
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => updatePrefs({ accent: 'custom', accentCustom: hex }), 350);
+  };
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [upd, setUpd] = useState<UpdaterState>({ status: 'idle' });
   const [checking, setChecking] = useState(false);
@@ -122,6 +122,25 @@ export default function Application() {
         </Card>
       </div>
 
+      <Card title="Appearance" icon={Palette} subtitle="How Zero+ looks on this PC" className="mt-16">
+        <SettingRow title="Theme" desc={prefs.theme === 'system' ? 'Follows Windows: light or dark, switching automatically.' : prefs.theme === 'oled' ? 'Pure black backgrounds, great on OLED screens.' : prefs.theme === 'light' ? 'Bright backgrounds for well-lit rooms.' : 'The classic Zero+ look.'}>
+          <Segmented<Prefs['theme']> value={prefs.theme} onChange={(v) => updatePrefs({ theme: v })}
+            options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'oled', label: 'OLED black' }, { value: 'system', label: 'Match Windows' }]} />
+        </SettingRow>
+        <SettingRow title="Accent colour" desc="Used for buttons, highlights and charts. Zero+ adjusts it so text stays readable in every theme.">
+          <div className="accent-pick">
+            {ACCENT_PRESETS.map((a) => (
+              <button key={a.id} type="button" className={prefs.accent === a.id ? 'active' : ''} style={{ background: a.color }} aria-label={a.label} title={a.label} onClick={() => updatePrefs({ accent: a.id })} />
+            ))}
+            <label className={cx('accent-custom', prefs.accent === 'custom' && 'active')} title="Pick your own colour">
+              <input type="color" aria-label="Custom accent colour" value={isHex(prefs.accentCustom) ? prefs.accentCustom : '#3d9bff'}
+                onChange={(e) => setCustom(e.target.value)} />
+              <span style={prefs.accent === 'custom' && isHex(prefs.accentCustom) ? { background: prefs.accentCustom } : undefined}><Pipette size={13} /></span>
+            </label>
+          </div>
+        </SettingRow>
+      </Card>
+
       <div className="grid g-2">
         <Card title="Preferences" icon={Settings2}>
           <SettingRow title="Auto-refresh" desc="How often Zero+ pulls fresh data from eero.">
@@ -130,13 +149,6 @@ export default function Application() {
           </SettingRow>
           <SettingRow title="Confirm risky actions" desc="Ask before restarts, blocks, deletes and Wi‑Fi changes.">
             <Toggle checked={prefs.confirmDangerous} onChange={(v) => updatePrefs({ confirmDangerous: v })} label="Confirm" />
-          </SettingRow>
-          <SettingRow title={<span className="row"><Palette size={14} className="muted" />Accent color</span>}>
-            <div className="accent-pick">
-              {ACCENTS.map((a) => (
-                <button key={a.id} className={prefs.accent === a.id ? 'active' : ''} style={{ background: a.color }} aria-label={a.id} title={a.id} onClick={() => updatePrefs({ accent: a.id })} />
-              ))}
-            </div>
           </SettingRow>
         </Card>
 

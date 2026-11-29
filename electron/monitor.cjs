@@ -1,22 +1,32 @@
 'use strict';
 /**
- * Background monitor (main process). Every 2 minutes, while signed in, it reads the
- * selected network and raises Windows notifications for:
+ * Background monitor (main process). Every 2 minutes, while signed in, it reads the selected
+ * network and raises Windows notifications for:
  *   - internet down / back up
  *   - an eero going offline / coming back
  *   - a device joining for the first time
  *   - watched devices arriving home / leaving (two reads in a row, to avoid flapping)
  *   - the monthly data allowance passing 80% and 100% (checked hourly)
- * It keeps its memory in monitor.json so a restart doesn't re-announce everything,
- * and the first read only learns the network (no alerts).
+ * It also keeps a log of internet outages (outages.json). When the internet is down, eero's
+ * cloud can't be reached either, so an outage is recorded when eero's servers AND two public
+ * sites are unreachable while the gateway eero still answers on the local network. That last
+ * check keeps problems with this PC's own connection out of the log. During an outage it checks
+ * every 30 seconds for a more precise end time.
+ * Its memory lives in monitor.json so a restart doesn't re-announce everything, and the first
+ * read only learns the network (no alerts).
  */
+const { execFile } = require('child_process');
+
 const POLL_MS = 2 * 60 * 1000;
+const FAST_POLL_MS = 30 * 1000;
 const CAP_EVERY_MS = 60 * 60 * 1000;
+const STALE_MS = 10 * 60 * 1000;
 
 const list = (x) => (Array.isArray(x) ? x : Array.isArray(x?.data) ? x.data : []);
 const macKey = (m) => String(m ?? '').replace(/[:-]/g, '').toLowerCase();
 const nameOf = (d) => d?.nickname || d?.display_name || d?.hostname || d?.manufacturer || d?.mac || 'A device';
 const online = (s) => ['green', 'online', 'connected', 'up', 'ok'].includes(String(s ?? '').toLowerCase());
+const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
 /** Start of the current billing month in local time, given the day it resets. */
 function cycleStart(resetDay, now = new Date()) {
@@ -26,12 +36,28 @@ function cycleStart(resetDay, now = new Date()) {
   return start;
 }
 
+/** True if any of the URLs answers within the timeout. */
+async function anyReachable(urls, ms = 5000) {
+  const tries = urls.map((u) => fetch(u, { method: 'GET', signal: AbortSignal.timeout(ms) }).then(() => true, () => false));
+  return (await Promise.all(tries)).some(Boolean);
+}
+
+/** One ping to a local address (Windows ping). */
+function ping(ip) {
+  if (!IPV4.test(String(ip ?? ''))) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    execFile('ping', process.platform === 'win32' ? ['-n', '1', '-w', '1500', ip] : ['-c', '1', '-W', '2', ip], { windowsHide: true, timeout: 5000 },
+      (err, stdout) => resolve(!err && /ttl=/i.test(String(stdout))));
+  });
+}
+
 class Monitor {
   constructor({ client, store, notify }) {
     this.client = client;
     this.store = store;
     this.notify = notify; // (title, body, page?) => void
     this.timer = null;
+    this.fastTimer = null;
     this.lastCap = 0;
     this.running = false;
   }
@@ -49,12 +75,45 @@ class Monitor {
     return url ? url.split('/').filter(Boolean).pop() : null;
   }
 
+  /**
+   * Internet up/down bookkeeping shared by both detection paths: the outage log, the
+   * "internet down / back" alert, and faster checks while an outage is open.
+   */
+  setInternet(state, up, detectedBy, { prefs, netName, quiet }) {
+    const outages = this.store.getOutages();
+    const open = outages.length && !outages[outages.length - 1].end ? outages[outages.length - 1] : null;
+    const now = new Date().toISOString();
+    if (!up && !open) outages.push({ start: now, end: null, detectedBy });
+    if (up && open) open.end = now;
+    if ((!up && !open) || (up && open)) this.store.setOutages(outages);
+
+    if (!quiet && prefs.alertsEnabled && prefs.alertInternet && up !== state.internetUp) {
+      this.notify(up ? 'Internet is back' : 'Internet is down', up ? `${netName} is online again.` : `${netName} lost its internet connection.`, 'internet');
+    }
+    state.internetUp = up;
+
+    clearTimeout(this.fastTimer);
+    if (!up) this.fastTimer = setTimeout(() => this.tick(), FAST_POLL_MS);
+  }
+
+  /** An outage left open while Zero+ wasn't running is closed at the last time it checked. */
+  closeStaleOutage(state) {
+    const outages = this.store.getOutages();
+    const last = outages[outages.length - 1];
+    if (last && !last.end && state.lastCheck && Date.now() - state.lastCheck > STALE_MS) {
+      last.end = new Date(state.lastCheck).toISOString();
+      last.approx = true;
+      this.store.setOutages(outages);
+    }
+  }
+
   async tick() {
     if (this.running || !this.store.getToken()) return;
     const prefs = this.store.getPrefs();
     const watched = Array.isArray(prefs.watched) ? prefs.watched : [];
-    if (!prefs.alertsEnabled && !watched.length && !prefs.capGB) return;
     this.running = true;
+    let state = this.store.getMonitorState();
+    this.closeStaleOutage(state);
     try {
       const nid = await this.networkId(prefs);
       if (!nid) return;
@@ -64,18 +123,14 @@ class Monitor {
         this.client.request('GET', `${N}/eeros`).then(list),
         this.client.request('GET', `${N}/devices`).then(list),
       ]);
-      let state = this.store.getMonitorState();
       const first = state.nid !== nid || !state.seeded;
       if (first) state = { nid, seeded: true, known: [], eeros: {}, internetUp: true, presence: {}, cap: {} };
       const alerts = prefs.alertsEnabled && !first;
       const netName = net?.nickname_label || net?.name || 'your network';
+      if (net?.gateway_ip) state.gatewayIp = net.gateway_ip;
 
-      // Internet
-      const up = net?.health?.internet?.isp_up !== false;
-      if (alerts && prefs.alertInternet && up !== state.internetUp) {
-        this.notify(up ? 'Internet is back' : 'Internet is down', up ? `${netName} is online again.` : `${netName} lost its internet connection.`, 'internet');
-      }
-      state.internetUp = up;
+      // Internet (eero answered, so its own view is the most reliable)
+      this.setInternet(state, net?.health?.internet?.isp_up !== false, 'eero', { prefs, netName, quiet: first });
 
       // eeros
       for (const e of eeros) {
@@ -134,11 +189,19 @@ class Monitor {
           }
         }
       }
-
-      this.store.setMonitorState(state);
     } catch (e) {
-      console.warn('[monitor]', e?.message);
+      // eero's cloud didn't answer. Work out whether the internet is down or just this PC.
+      if (e?.code === 'network' || e?.status === 0) {
+        const internet = await anyReachable(['https://www.google.com/generate_204', 'https://one.one.one.one/']);
+        if (!internet && (await ping(state.gatewayIp))) {
+          this.setInternet(state, false, 'local', { prefs, netName: 'Your network', quiet: !state.seeded });
+        }
+      } else {
+        console.warn('[monitor]', e?.message);
+      }
     } finally {
+      state.lastCheck = Date.now();
+      this.store.setMonitorState(state);
       this.running = false;
     }
   }

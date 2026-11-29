@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { appApi, auth, bridge, eero, eeroMore, idFromUrl, list, setMode, getMode, type Prefs } from './lib/api';
 import { clearCache, invalidate, useQuery } from './lib/query';
 import { resetDemo } from './lib/demo';
+import { applyTheme, onSystemThemeChange } from './lib/theme';
 
 export type AuthState = 'loading' | 'signedOut' | 'signedIn';
 export interface Toast { id: number; text: string; tone: 'good' | 'bad' | 'info' }
@@ -9,7 +10,7 @@ export interface ConfirmOptions { title: string; body?: ReactNode; confirmLabel?
 
 const DEFAULT_PREFS: Prefs = {
   autoCheckUpdates: true, autoDownloadUpdates: true, updateChannel: 'stable', refreshInterval: 60,
-  accent: 'blue', confirmDangerous: true, lastNetworkId: null, planDown: 0, planUp: 0, planName: '',
+  accent: 'blue', theme: 'dark', accentCustom: '', confirmDangerous: true, lastNetworkId: null, planDown: 0, planUp: 0, planName: '',
   keepInTray: true, startAtLogin: false, alertsEnabled: true, alertInternet: true, alertEeroOffline: true, alertNewDevice: true,
   alertPresence: true, alertDataCap: true, watched: [], capGB: 0, capResetDay: 1,
 };
@@ -118,9 +119,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })();
   }, [loadAccount]);
 
+  // Theme and accent. "Match Windows" follows the system setting live.
   useEffect(() => {
-    document.documentElement.dataset.accent = prefs.accent || 'blue';
-  }, [prefs.accent]);
+    applyTheme(prefs.theme, prefs.accent, prefs.accentCustom);
+    if (prefs.theme !== 'system') return;
+    return onSystemThemeChange(() => applyTheme(prefs.theme, prefs.accent, prefs.accentCustom));
+  }, [prefs.theme, prefs.accent, prefs.accentCustom]);
 
   // Clicking a desktop notification opens the page it's about.
   useEffect(() => bridge?.app.onNavigate((p) => go(p)), []);

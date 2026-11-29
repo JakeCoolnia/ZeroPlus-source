@@ -27,8 +27,12 @@ contextBridge.exposeInMainWorld('meshdeck', {
     fetchPublic: (url) => invoke('app:fetchPublic', url),
     testNotification: () => invoke('app:testNotification'),
     checkNow: () => invoke('app:checkNow'),
-    saveFile: (name, content) => invoke('app:saveFile', name, content),
+    saveFile: (name, content, kind) => invoke('app:saveFile', name, content, kind),
     openFile: () => invoke('app:openFile'),
+    setTitleBar: (color, symbol) => invoke('app:setTitleBar', color, symbol),
+    wake: (mac) => invoke('app:wake', mac),
+    outages: () => invoke('app:outages'),
+    clearOutages: () => invoke('app:clearOutages'),
     onNavigate: (cb) => {
       const handler = (_e, page) => cb(page);
       ipcRenderer.on('app:navigate', handler);

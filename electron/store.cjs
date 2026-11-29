@@ -15,6 +15,8 @@ const DEFAULT_PREFS = {
   updateChannel: 'stable',
   refreshInterval: 60,
   accent: 'blue',
+  theme: 'dark', // 'dark' | 'light' | 'oled' | 'system'
+  accentCustom: '', // #hex when accent is 'custom'
   confirmDangerous: true,
   lastNetworkId: null,
   planDown: 0,
@@ -105,4 +107,22 @@ function setMonitorState(state) {
   fs.writeFileSync(file('monitor.json'), JSON.stringify(state));
 }
 
-module.exports = { getToken, setToken, isPersisted, getPrefs, setPrefs, DEFAULT_PREFS, getMonitorState, setMonitorState };
+/** Internet outages seen by the monitor: [{ start, end|null, detectedBy, approx? }], newest last. */
+const MAX_OUTAGES = 500;
+function getOutages() {
+  try {
+    const v = JSON.parse(fs.readFileSync(file('outages.json'), 'utf8'));
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+function setOutages(list) {
+  ensureDir();
+  fs.writeFileSync(file('outages.json'), JSON.stringify(list.slice(-MAX_OUTAGES)));
+}
+function clearOutages() {
+  try { fs.unlinkSync(file('outages.json')); } catch { /* none */ }
+}
+
+module.exports = { getToken, setToken, isPersisted, getPrefs, setPrefs, DEFAULT_PREFS, getMonitorState, setMonitorState, getOutages, setOutages, clearOutages };

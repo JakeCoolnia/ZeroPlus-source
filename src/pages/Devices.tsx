@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
-import { Activity, Ban, Cable, Eye, Pause, Pin, Play, Router, Search, ShieldBan, Smartphone, Wifi } from 'lucide-react';
+import { Activity, Ban, Cable, Eye, Pause, Pin, Play, Power, Router, Search, ShieldBan, Smartphone, Wifi } from 'lucide-react';
 import { useAction, useApp, useDevices, useGuard, useProfiles, useUsage24h } from '../state';
-import { eero } from '../lib/api';
+import { bridge, eero } from '../lib/api';
 import { band, deviceName, fmtBytes, signalBars, signalDbm, timeAgo } from '../lib/format';
 import { Badge, Button, Card, CopyButton, Drawer, Empty, ErrorState, Field, Input, KV, PageHeader, Segmented, Select, SignalBars, Skeleton, Toggle, cx } from '../components/ui';
 import { DEVICE_TYPES, DeviceIcon } from '../components/DeviceIcon';
@@ -266,6 +266,35 @@ function DvTile({ icon: Icon, label, value, sub, tone, active, onClick }: { icon
   );
 }
 
+/**
+ * Wake-on-LAN for an offline device: Zero+ sends the "wake up" packet from this PC across the
+ * home network. Works for wired devices that have Wake-on-LAN switched on.
+ */
+export function WakeButton({ d, compact }: { d: any; compact?: boolean }) {
+  const { toast, mode } = useApp();
+  const [busy, setBusy] = useState(false);
+  const wired = d.wireless === false || d.connection_type === 'wired';
+  const wake = async () => {
+    if (mode === 'demo' || !bridge?.app.wake) return toast('Wake-on-LAN works with a real network in the desktop app.', 'info');
+    setBusy(true);
+    try {
+      const r = await bridge.app.wake(d.mac);
+      if (!r.ok) throw new Error(r.error.message);
+      toast(`Wake-up signal sent to ${deviceName(d)}. It can take up to a minute to come online.`, 'good');
+    } catch (e: any) {
+      toast(e?.message || 'Couldn’t send the wake-up signal.', 'bad');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={compact ? undefined : 'dv-wake'}>
+      <Button icon={Power} variant={compact ? 'secondary' : 'primary'} size={compact ? 'sm' : undefined} loading={busy} onClick={wake}>Wake up</Button>
+      {!compact && <span>{wired ? 'Sends a Wake-on-LAN signal. The device needs Wake-on-LAN switched on.' : 'Wake-on-LAN usually only works over Ethernet, so this Wi‑Fi device may not respond.'}</span>}
+    </div>
+  );
+}
+
 function DeviceDrawer({ device: d, onClose }: { device: any; onClose(): void }) {
   const { nid, go, prefs, updatePrefs } = useApp();
   const watching = !!d && prefs.watched.some((w) => w.mac === d.mac);
@@ -301,6 +330,7 @@ function DeviceDrawer({ device: d, onClose }: { device: any; onClose(): void }) 
             <div className="ov-fact"><span>Data (24h)</span><b className="mono">{u ? fmtBytes(u.down + u.up) : '—'}</b></div>
           </div>
 
+          {!d.connected && <WakeButton d={d} />}
           <div className="dv-actions">
             <Button icon={d.paused ? Play : Pause} variant={d.paused ? 'primary' : 'secondary'} loading={busy === 'pause'} disabled={d.blacklisted}
               onClick={() => run('pause', () => eero.updateDevice(nid!, d, { paused: !d.paused }), d.paused ? 'Internet resumed.' : 'Internet paused.')}>
