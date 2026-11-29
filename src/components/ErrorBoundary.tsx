@@ -5,8 +5,12 @@ import { Button } from './ui';
 
 /** Saves an error to errors.log (desktop app), so it shows up in the diagnostic report. */
 export function logError(where: string, e: unknown) {
-  const err = e instanceof Error ? e : new Error(typeof e === 'string' ? e : JSON.stringify(e) ?? String(e));
-  bridge?.app.logError?.({ where, message: err.message, stack: err.stack }).catch(() => {});
+  try {
+    let text: string;
+    try { text = typeof e === 'string' ? e : JSON.stringify(e) ?? String(e); } catch { text = String(e); }
+    const err = e instanceof Error ? e : new Error(text);
+    bridge?.app.logError?.({ where, message: err.message, stack: err.stack }).catch(() => {});
+  } catch { /* logging must never throw */ }
 }
 
 /** Records errors that happen outside React (timers, promises nobody awaited). */

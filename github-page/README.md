@@ -37,7 +37,8 @@
 | 📶 **Signal insights**<br><sub>Coverage by room, weak devices, signal history</sub> | 📊 **Data usage**<br><sub>By device, eero or profile, 24 hours or 7 days</sub> | 👨‍👩‍👧 **Profiles & filters**<br><sub>Schedules, block and allow lists, bulk import</sub> |
 | ⚙️ **Every setting, explained**<br><sub>Plain-English help and a recommendation for each</sub> | 🩺 **Troubleshooting**<br><sub>Health check and step-by-step fixes</sub> | 🔔 **Desktop alerts**<br><sub>Outages, new devices, arrivals, data caps</sub> |
 | 💾 **Backup & restore**<br><sub>Keep your profiles, reservations and ports safe</sub> | 🔐 **Private by design**<br><sub>Encrypted sign-in that never leaves your PC</sub> | 🔄 **Updates itself**<br><sub>New versions download quietly in the background</sub> |
-| 🎨 **Themes** <sup>NEW</sup><br><sub>Dark, light, OLED black or match Windows, any accent</sub> | ⏰ **Wake-on-LAN** <sup>NEW</sup><br><sub>Wake sleeping PCs, consoles and NAS drives</sub> | 📉 **Outage log** <sup>NEW</sup><br><sub>Every internet drop, timed and ready to export</sub> |
+| 🎨 **Themes**<br><sub>Dark, light, OLED black or match Windows, any accent</sub> | ⏰ **Wake-on-LAN**<br><sub>Wake sleeping PCs, consoles and NAS drives</sub> | 📉 **Outage log**<br><sub>Every internet drop, timed and ready to export</sub> |
+| 🔍 **Quick search** <sup>NEW</sup><br><sub>Ctrl+K to find any device, setting or action</sub> | ⏱️ **Automatic speed tests** <sup>NEW</sup><br><sub>Scheduled tests and a report for your provider</sub> | 🕒 **Device timelines** <sup>NEW</sup><br><sub>When each device was online, plus your own notes</sub> |
 
 ---
 
@@ -59,6 +60,7 @@ mindmap
       Signal
       Activity
       Wake-on-LAN
+      Device timelines
     ⚙️ Settings
       Wi‑Fi & guest
       Advanced network
@@ -77,11 +79,24 @@ mindmap
       Arrivals & departures
       Data allowance
       Outage log
+    🔍 Quick search
+      Devices & settings
+      Actions from the keyboard
     🎨 Personalise
       Dark, light & OLED
       Match Windows
       Any accent colour
 ```
+
+### 🔍 Quick search
+
+<img src="docs/screenshots/quick-search.png" alt="Quick search" width="100%">
+
+Press **Ctrl+K** anywhere (or click **Search** in the top bar):
+
+- 🔎 Find any **device** (by name, IP, MAC, maker or your note), **eero**, **profile**, **page** or **setting**. Type "dns" and it takes you to the DNS setting
+- ⚡ Run actions: **speed test**, **switch theme**, **restart the network**, and **pause** or **wake** a device right from the results
+- ⌨️ Shortcuts: **Ctrl+R** to refresh, **Ctrl+,** for settings, arrow keys and **Enter** to pick
 
 ### 🏠 Overview
 
@@ -110,6 +125,11 @@ Your network on one screen.
 
 <img src="docs/screenshots/device-panel.png" alt="Device details panel" width="100%">
 
+- 🖱️ **Right-click** any device to pause it, wake it, copy its IP or MAC, find it on the map, or block it
+- ↩️ **Undo**: every pause, block or profile change has an Undo button on its message
+
+<img src="docs/screenshots/device-timeline.png" alt="Device panel with its 7-day timeline" width="100%">
+
 Click any device to open its panel:
 
 - ✏️ **Rename** it and set its **device type** (the icon updates here and in the eero app)
@@ -118,6 +138,8 @@ Click any device to open its panel:
 - 📌 **Reserve its IP address**
 - 👀 **Watch this device** to get a desktop alert when it arrives home or leaves
 - ⏰ **Wake it up**: send a Wake-on-LAN signal to an offline PC, console or NAS (best over Ethernet)
+- 🕒 **Last 7 days**: when it was online each day, how much of the week it was online, when Zero+ first saw it and when it was last online
+- 📝 **Your note**: "Mum's work laptop", "smart plug in the garage". Saved on your PC and searchable
 - 🧾 **Full details**: IP and MAC (with copy buttons), hostname, band, link rate, data used, guest or main network, first seen
 
 ### 🗺️ Network map
@@ -174,9 +196,14 @@ Click any device to open its panel:
 
 ### 🌐 Internet
 
+<img src="docs/screenshots/speed-tests.png" alt="Automatic speed tests" width="100%">
+
+- ⏱️ **Automatic speed tests** every 6, 12 or 24 hours, kept on your PC, with your 30-day average, how often you got less than 80% of your plan, and your slowest result
+- 📄 **Report for your provider**: one spreadsheet with your speed tests and outages for the last 30 days
+- 📉 **Internet outage log**: every time your internet dropped, when and for how long, with totals for the month and the longest drop. **Export it as a spreadsheet** to show your provider
+
 <img src="docs/screenshots/outage-log.png" alt="Internet outage log" width="100%">
 
-- 📉 **Internet outage log**: every time your internet dropped, when and for how long, with totals for the month and the longest drop. **Export it as a spreadsheet** to show your provider
 - 📈 **Speed test history** for download and upload
 - 💰 **Your internet plan**: enter your plan speeds and Zero+ rates every test against them
 - 📆 **Monthly data allowance**: track usage through your billing month, see a projection, and get alerts at 80% and 100%
@@ -221,6 +248,7 @@ Click any device to open its panel:
 **👤 Account & 🖥️ Application**
 - Edit your **name, email and mobile** (with verification), eero app and email alerts, and network alert switches
 - Your **networks and eero Plus subscription**
+- 🌙 **Quiet hours**: no alerts overnight (or whenever you choose), with the option to still hear about internet outages
 - 🎨 **Appearance**: **Dark**, **Light**, **OLED black** or **Match Windows**, and any **accent colour** (Zero+ keeps text readable whatever you pick)
 - **Auto-updates**, update channel (stable or beta), refresh speed, confirmation prompts, **start with Windows** and **keep running in the tray**
 - 🗒️ **What's new**: see what changed in every version
@@ -253,6 +281,8 @@ Zero+ keeps an eye on your network from the system tray, even with its window cl
 
 Click an alert to jump to the right page. You can also see eero's own notification history from the 🔔 bell.
 
+While the internet is down or an eero is offline, the **tray icon and taskbar button show a red dot**, and hovering the tray icon says what's wrong. **Quiet hours** keep alerts silent overnight.
+
 ---
 
 ## 🔐 How it works
@@ -284,7 +314,7 @@ sequenceDiagram
   G-->>Z: Yes, here it is
   Z->>Z: Download quietly in the background
   Z-->>Z: 🔔 "Update ready"
-  Note over Z: Installs the next time Zero+ restarts,<br/>keeping your sign-in and settings
+  Note over Z: Installs silently the next time Zero+ restarts<br/>(no setup wizard), keeping your sign-in and settings
   Z-->>Z: 🗒️ Shows what's new in the update
 ```
 

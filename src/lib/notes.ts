@@ -19,7 +19,11 @@ function load() {
 }
 
 /** Forget the cache, e.g. after switching between demo and a real network. */
-export function resetNotes() { notes = null; emit(); }
+export function resetNotes() {
+  notes = null;
+  if (subs.size) load(); // anything still on screen gets the right set of notes
+  emit();
+}
 
 export async function saveNote(mac: string, text: string) {
   const key = macKey(mac);

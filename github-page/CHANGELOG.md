@@ -2,6 +2,27 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.2.0] - 2026-11-29
+
+### Added
+- 🔍 **Quick search (Ctrl+K)** for devices, eeros, profiles, pages, settings and actions. Ctrl+R / F5 refreshes, Ctrl+, opens settings.
+- ⏱️ **Automatic speed tests** every 6, 12 or 24 hours. Results are kept on this PC, with 30-day stats against your plan and a CSV report for your provider (speed tests and outages).
+- 🕒 **Device timeline**: 7 days of online history per device, first and last seen.
+- 📝 **Device notes**, searchable from the device list and quick search.
+- 🖱️ **Right-click menus** on devices in the list and on the network map.
+- ↩️ **Undo** on pause, resume, block, unblock and profile changes.
+- 🌙 **Quiet hours** for desktop alerts, optionally still allowing "Internet is down".
+
+### Changed
+- 🔇 "Restart to update" installs silently and reopens Zero+, with no setup wizard.
+- 🔴 The tray icon and taskbar button show a red dot while the internet is down or an eero is offline.
+- 🪟 The window's size, position and maximised state are remembered.
+- 🛡️ A crash on a page shows a Reload card, and an app-wide safety net catches anything else. Errors are saved to `errors.log` and included in the diagnostic report.
+- ⚡ The notifications panel only builds its list while open.
+
+### Fixed
+- 🔔 Data-allowance and presence alerts ignored the master **Desktop alerts** switch.
+
 ## [1.1.0] - 2026-11-29
 
 ### Added

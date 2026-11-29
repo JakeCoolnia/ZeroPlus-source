@@ -1,19 +1,23 @@
-## Themes, Wake-on-LAN and an internet outage log ✨
+## Quick search, automatic speed tests and device timelines ⚡
 
 ### ✨ New
-- 🎨 **Themes.** Choose **Dark**, **Light**, **OLED black** or **Match Windows** in Settings → Application → Appearance. The title bar and window buttons follow along.
-- 🌈 **Any accent colour.** Pick a preset or any colour you like. Zero+ adjusts it so text stays readable in every theme.
-- ⏰ **Wake-on-LAN.** Wake up sleeping or switched-off PCs, consoles and NAS drives from the device panel or the network map. (Works best over Ethernet, with Wake-on-LAN turned on in the device.)
-- 📉 **Internet outage log.** The Internet page now lists every time your internet dropped, how long it lasted, and totals for the month. **Export it as a spreadsheet** to show your provider.
-- 🗒️ **What's new window.** After each update, Zero+ shows what changed, grouped into New, Improved, Changed and Fixed. Reopen it any time from Settings → Application.
+- 🔍 **Quick search (Ctrl+K).** Jump to any device, eero, profile, page or setting (try typing "dns"). Pause or wake devices, run a speed test or switch theme straight from the search box. **Ctrl+R** refreshes and **Ctrl+,** opens settings.
+- ⏱️ **Automatic speed tests.** Test every 6, 12 or 24 hours. See your 30-day average, how often you got less than 80% of your plan, and your slowest result. **Report for your provider** saves a spreadsheet of your speed tests and outages.
+- 🕒 **Device timeline.** Each device's panel shows when it was online over the last 7 days, when Zero+ first saw it, and when it was last online.
+- 📝 **Device notes.** Add your own note to any device, like "Mum's work laptop". Notes are searchable.
+- 🖱️ **Right-click menus.** Right-click a device in the list or on the map to pause it, wake it, copy its address, find it on the map or block it.
+- ↩️ **Undo.** Paused, blocked or moved a device by mistake? Click **Undo** on the message that pops up.
+- 🌙 **Quiet hours.** No alerts overnight, or whenever you choose. You can still let "Internet is down" alerts through.
 
 ### 🚀 Improved
-- 🌐 **"Internet is down" alerts now work during a real outage.** Before, Zero+ relied on eero's servers, which can't be reached when your internet is down. It now checks public sites and your gateway eero itself.
-- 🛡️ **Sturdier under the hood.**
-  - Settings and logs are saved safely even if your PC crashes or loses power.
-  - The background monitor recovers from errors.
-  - Clicking a desktop alert always opens the right page.
+- 🔇 **Silent updates.** From now on, updates install in the background: Zero+ closes, updates and reopens by itself, with no setup wizard. (This update itself may still show the wizard one last time.)
+- 🔴 **Status at a glance.** The tray icon and taskbar button show a red dot while the internet is down or an eero is offline.
+- 🪟 **Remembers your window.** Zero+ reopens at the size and position you left it.
+- 🛡️ **Crash protection.** If something goes wrong on a page, you get a Reload button instead of a blank window, and the error is included in the diagnostic report.
 
-Zero+ updates itself: if you already have it, this version downloads in the background and installs the next time Zero+ restarts. New here? Download **ZeroPlus-Setup-1.1.0.exe** below.
+### 🛠️ Fixed
+- 🔔 Data-allowance and "arrived home / left" alerts now respect the **Desktop alerts** switch.
+
+Zero+ updates itself: if you already have it, this version downloads in the background and installs the next time Zero+ restarts. New here? Download **ZeroPlus-Setup-1.2.0.exe** below.
 
 > Zero+ is an unofficial app and isn't made, endorsed or supported by eero or Amazon. It comes with no warranty.
