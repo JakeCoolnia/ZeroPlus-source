@@ -9,7 +9,7 @@
     "url": "https://github.com/JakeCoolnia"
   },
   "homepage": "https://github.com/JakeCoolnia/ZeroPlus",
-  "license": "UNLICENSED",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "scripts": {
     "dev": "concurrently -k -n vite,app -c magenta,cyan \"vite\" \"wait-on tcp:127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
@@ -47,6 +47,12 @@
     "copyright": "Copyright © 2026 JakeCoolnia",
     "artifactName": "ZeroPlus-Setup-${version}.${ext}",
     "npmRebuild": false,
+    "extraFiles": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      }
+    ],
     "asar": true,
     "files": [
       "dist/**",

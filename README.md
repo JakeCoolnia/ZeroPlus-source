@@ -80,3 +80,9 @@ src/pages/                one file per sidebar page
 ```
 
 Zero+ is an independent project and isn’t affiliated with eero or Amazon.
+
+## Licence
+
+Copyright © 2026 JakeCoolnia.
+
+Zero+ is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope that it will be useful, but **without any warranty**; without even the implied warranty of merchantability or fitness for a particular purpose. See [LICENSE](LICENSE) for the full text.

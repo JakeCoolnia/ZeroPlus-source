@@ -7,6 +7,7 @@
   <a href="https://github.com/JakeCoolnia/ZeroPlus/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/JakeCoolnia/ZeroPlus/total?style=for-the-badge&color=ffd23f&labelColor=1d2333&label=Downloads"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows11&logoColor=white">
   <img alt="Built with Electron and React" src="https://img.shields.io/badge/Electron%20%2B%20React-1d2333?style=for-the-badge&logo=electron&logoColor=9FEAF9">
+  <a href="LICENSE"><img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/Licence-GPL--3.0-4caf50?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -322,6 +323,10 @@ Yes. If your account manages several networks, switch between them from the netw
 </details>
 
 ---
+
+## 📜 Licence
+
+Zero+ is free software, licensed under the [GNU General Public License v3.0 or later](LICENSE). You're free to use, study, share and change it, as long as any version you share stays under the same licence with its source code available. It comes with no warranty.
 
 ## ⚠️ Unofficial app
 

@@ -113,7 +113,12 @@ export default function Application() {
             ['V8', <span className="mono">{info?.v8 ?? '—'}</span>],
             ['OS', <span className="mono">{info ? `${info.platform} ${info.osRelease} (${info.arch})` : '—'}</span>],
             ['Locale', info?.locale],
+            ['Licence', <button className="linklike" onClick={() => appApi.openExternal('https://www.gnu.org/licenses/gpl-3.0.html')}>GNU GPL v3.0 or later</button>],
+            ['Project', <button className="linklike" onClick={() => appApi.openExternal('https://github.com/JakeCoolnia/ZeroPlus')}>github.com/JakeCoolnia/ZeroPlus</button>],
           ]} />
+          <p className="muted" style={{ fontSize: 12, margin: '12px 0 0', lineHeight: 1.5 }}>
+            Zero+ is free software: you can redistribute and modify it under the terms of the GNU General Public License, version 3 or later. It comes with no warranty. Copyright © 2026 JakeCoolnia.
+          </p>
         </Card>
       </div>
 
