@@ -140,8 +140,8 @@ export async function unwrap<T>(p: Promise<BridgeResult<T>>): Promise<T> {
  * last minute instead of asking again (used for automatic refreshes, never for a click).
  */
 let sharedMaxAge = 0;
-export function withSharedData<T>(fn: () => T): T {
-  sharedMaxAge = 55_000;
+export function withSharedData<T>(fn: () => T, maxAge = 55_000): T {
+  sharedMaxAge = Math.max(0, Math.min(55_000, maxAge));
   try { return fn(); } finally { sharedMaxAge = 0; }
 }
 

@@ -211,8 +211,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (authState !== 'signedIn' || !nid || !prefs.refreshInterval) return;
     const t = setInterval(() => {
-      // Automatic refreshes may reuse what the background monitor fetched in the last minute.
-      if (document.visibilityState === 'visible') withSharedData(() => refreshAll());
+      // Automatic refreshes may reuse what the background monitor fetched very recently, but
+      // never anything older than the refresh setting, so "every 30 seconds" still means that.
+      if (document.visibilityState === 'visible') withSharedData(() => refreshAll(), prefs.refreshInterval * 1000 - 5_000);
     }, prefs.refreshInterval * 1000);
     return () => clearInterval(t);
   }, [authState, nid, prefs.refreshInterval, refreshAll]);
