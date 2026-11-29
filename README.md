@@ -1,5 +1,7 @@
 # Zero+
 
+> **Just want the app?** Download it from **[github.com/JakeCoolnia/ZeroPlus](https://github.com/JakeCoolnia/ZeroPlus/releases/latest)**. This repository is the source code, under the [GPL-3.0 licence](LICENSE).
+
 A dark-themed Windows desktop app for managing an eero mesh network: overview, internet, eeros, devices, profiles, signal and activity, plus Wi‑Fi, guest, advanced, reservations & ports, updates & admins, troubleshooting and app settings.
 
 Built with Electron, React and Vite.

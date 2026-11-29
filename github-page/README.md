@@ -8,6 +8,7 @@
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows11&logoColor=white">
   <img alt="Built with Electron and React" src="https://img.shields.io/badge/Electron%20%2B%20React-1d2333?style=for-the-badge&logo=electron&logoColor=9FEAF9">
   <a href="LICENSE"><img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/Licence-GPL--3.0-4caf50?style=for-the-badge"></a>
+  <a href="https://github.com/JakeCoolnia/ZeroPlus-source"><img alt="Source code" src="https://img.shields.io/badge/Source-Open-1d2333?style=for-the-badge&logo=github"></a>
 </p>
 
 <p align="center">
@@ -327,6 +328,8 @@ Yes. If your account manages several networks, switch between them from the netw
 ## 📜 Licence
 
 Zero+ is free software, licensed under the [GNU General Public License v3.0 or later](LICENSE). You're free to use, study, share and change it, as long as any version you share stays under the same licence with its source code available. It comes with no warranty.
+
+🧑‍💻 **Source code:** the full source is at **[JakeCoolnia/ZeroPlus-source](https://github.com/JakeCoolnia/ZeroPlus-source)**. Anyone can check exactly what Zero+ does with their eero sign-in, build it themselves, or suggest improvements.
 
 ## ⚠️ Unofficial app
 
