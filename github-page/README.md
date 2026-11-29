@@ -37,6 +37,7 @@
 | 📶 **Signal insights**<br><sub>Coverage by room, weak devices, signal history</sub> | 📊 **Data usage**<br><sub>By device, eero or profile, 24 hours or 7 days</sub> | 👨‍👩‍👧 **Profiles & filters**<br><sub>Schedules, block and allow lists, bulk import</sub> |
 | ⚙️ **Every setting, explained**<br><sub>Plain-English help and a recommendation for each</sub> | 🩺 **Troubleshooting**<br><sub>Health check and step-by-step fixes</sub> | 🔔 **Desktop alerts**<br><sub>Outages, new devices, arrivals, data caps</sub> |
 | 💾 **Backup & restore**<br><sub>Keep your profiles, reservations and ports safe</sub> | 🔐 **Private by design**<br><sub>Encrypted sign-in that never leaves your PC</sub> | 🔄 **Updates itself**<br><sub>New versions download quietly in the background</sub> |
+| 🎨 **Themes** <sup>NEW</sup><br><sub>Dark, light, OLED black or match Windows, any accent</sub> | ⏰ **Wake-on-LAN** <sup>NEW</sup><br><sub>Wake sleeping PCs, consoles and NAS drives</sub> | 📉 **Outage log** <sup>NEW</sup><br><sub>Every internet drop, timed and ready to export</sub> |
 
 ---
 
@@ -57,6 +58,7 @@ mindmap
       Profiles
       Signal
       Activity
+      Wake-on-LAN
     ⚙️ Settings
       Wi‑Fi & guest
       Advanced network
@@ -74,6 +76,11 @@ mindmap
       New devices
       Arrivals & departures
       Data allowance
+      Outage log
+    🎨 Personalise
+      Dark, light & OLED
+      Match Windows
+      Any accent colour
 ```
 
 ### 🏠 Overview
@@ -110,6 +117,7 @@ Click any device to open its panel:
 - 🚫 **Block** a device so it can't rejoin, or unblock it
 - 📌 **Reserve its IP address**
 - 👀 **Watch this device** to get a desktop alert when it arrives home or leaves
+- ⏰ **Wake it up**: send a Wake-on-LAN signal to an offline PC, console or NAS (best over Ethernet)
 - 🧾 **Full details**: IP and MAC (with copy buttons), hostname, band, link rate, data used, guest or main network, first seen
 
 ### 🗺️ Network map
@@ -120,7 +128,7 @@ Click any device to open its panel:
 - 🎨 **Colour-coded links** show signal strength (strong, fair, weak), dashed for Wi‑Fi and solid for wired
 - 🔍 **Filter** by band (2.4, 5, 6 GHz or wired), **search** for a device, and show or hide offline devices
 - 🖱️ **Zoom, pan and full screen**, with labels that appear as you zoom in
-- 💬 **Click anything** for its details, and pause a device right from the map
+- 💬 **Click anything** for its details, pause a device, or wake an offline one right from the map
 
 ### 👨‍👩‍👧 Profiles
 
@@ -166,6 +174,9 @@ Click any device to open its panel:
 
 ### 🌐 Internet
 
+<img src="docs/screenshots/outage-log.png" alt="Internet outage log" width="100%">
+
+- 📉 **Internet outage log**: every time your internet dropped, when and for how long, with totals for the month and the longest drop. **Export it as a spreadsheet** to show your provider
 - 📈 **Speed test history** for download and upload
 - 💰 **Your internet plan**: enter your plan speeds and Zero+ rates every test against them
 - 📆 **Monthly data allowance**: track usage through your billing month, see a projection, and get alerts at 80% and 100%
@@ -210,7 +221,11 @@ Click any device to open its panel:
 **👤 Account & 🖥️ Application**
 - Edit your **name, email and mobile** (with verification), eero app and email alerts, and network alert switches
 - Your **networks and eero Plus subscription**
-- **Auto-updates**, update channel (stable or beta), **accent colour**, refresh speed, confirmation prompts, **start with Windows** and **keep running in the tray**
+- 🎨 **Appearance**: **Dark**, **Light**, **OLED black** or **Match Windows**, and any **accent colour** (Zero+ keeps text readable whatever you pick)
+- **Auto-updates**, update channel (stable or beta), refresh speed, confirmation prompts, **start with Windows** and **keep running in the tray**
+- 🗒️ **What's new**: see what changed in every version
+
+<img src="docs/screenshots/theme-light.png" alt="Zero+ in the light theme" width="100%">
 
 ### 🩺 Troubleshooting
 
@@ -229,7 +244,7 @@ Zero+ keeps an eye on your network from the system tray, even with its window cl
 
 | Alert | When |
 |---|---|
-| 🌐 Internet down / back | Your gateway loses or regains its internet connection |
+| 🌐 Internet down / back | Your gateway loses or regains its internet connection (works even when eero's servers can't be reached) |
 | 📡 eero offline / back | Any eero stops responding or comes back |
 | 🆕 New device | A device joins your network for the first time |
 | 🏡 Arrived / left | A device you're watching comes home or leaves |
@@ -270,7 +285,12 @@ sequenceDiagram
   Z->>Z: Download quietly in the background
   Z-->>Z: 🔔 "Update ready"
   Note over Z: Installs the next time Zero+ restarts,<br/>keeping your sign-in and settings
+  Z-->>Z: 🗒️ Shows what's new in the update
 ```
+
+After each update, Zero+ shows a short **What's new** list grouped into ✨ New, 🚀 Improved, 🔄 Changed and 🛠️ Fixed:
+
+<img src="docs/screenshots/whats-new.png" alt="What's new window after an update" width="100%">
 
 ---
 

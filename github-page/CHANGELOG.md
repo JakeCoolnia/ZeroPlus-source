@@ -2,6 +2,23 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.1.0] - 2026-11-29
+
+### Added
+- 🎨 **Themes**: Dark, Light, OLED black or Match Windows, in Settings → Application → Appearance. The title bar follows the theme.
+- 🌈 **Custom accent colour** with a colour picker. Zero+ adjusts it so text stays readable in every theme.
+- ⏰ **Wake-on-LAN** for offline devices, from the device panel and the network map.
+- 📉 **Internet outage log** on the Internet page: every drop, how long it lasted, monthly totals and a CSV export for your provider.
+- 🗒️ **What's new window** after each update, grouped into New, Improved, Changed and Fixed. Reopen it from Settings → Application.
+
+### Changed
+- 🌐 "Internet is down" alerts now work even when eero's servers can't be reached. Zero+ checks public sites and pings your gateway eero instead.
+- 🛡️ Robustness:
+  - Settings, sign-in and logs are written atomically.
+  - The background monitor recovers from disk errors.
+  - Desktop alerts stay clickable.
+  - Long-running checks stop when you leave the page.
+
 ## [1.0.3] - 2026-11-29
 
 ### Changed
