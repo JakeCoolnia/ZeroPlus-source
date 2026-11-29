@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
+
+## [1.0.2] - 2026-11-29
+
+### Changed
+- 🎨 Buttons, highlights and charts use the electric blue from the Zero+ bolt.
+- 💿 The setup and uninstall wizards show the Zero+ logo and icon.
+- 🏷️ The program and installer list JakeCoolnia as the publisher, with a copyright notice and a link to the GitHub page.
+
+### Fixed
+- 🧭 The developer copy of Zero+ no longer interferes with the installed app's Start menu shortcut.
+
+## [1.0.1] - 2026-11-29
+
+### Fixed
+- 🩺 The "Internet is slow" troubleshooting guide shows your biggest data user by name instead of its MAC address.
+- 📱 Cramped spacing above "Device type" and "Profile" in the device panel.
+
+## [1.0.0] - 2026-11-29
+
+First public release. 🎉
+
+### Added
+- 🏠 **Overview** with network health, speeds against your plan, top devices, who's home and one-click profile pausing.
+- 📱 **Devices** with search, filters, sorting, grouping by eero, live speeds, pause and block, renaming, device types, profiles, IP reservations and "watch this device" presence alerts.
+- 🗺️ **Network map** of every eero and device, colour-coded by signal, with filters, zoom and details.
+- 👨‍👩‍👧 **Profiles** with pausing, schedules, content filters, and block and allow lists with bulk import.
+- 📡 **eeros**: status, light and brightness, find my eero, rename, restart, placement test, ports and firmware history.
+- 📶 **Signal** (coverage by room, weak devices, mesh backhaul, signal history) and 📊 **Activity** (usage by device, eero or profile, and an event log).
+- 🌐 **Internet**: speed history, plan tracking and a monthly data allowance with alerts.
+- ⚙️ **Settings** for Wi‑Fi (per-band security, QR codes), guest network, advanced network (every setting explained), reservations and port forwarding, updates and admins, backup and restore, account and app preferences.
+- 🩺 **Troubleshooting**: health check, guided fixes for 8 common problems, eero diagnostics, light and reset guides.
+- 🔔 **Desktop alerts** from the system tray for outages, offline eeros, new devices, arrivals and departures, and data allowance.
+- 🔄 **Automatic updates** from GitHub Releases.
+- 🧪 **Demo mode** to try everything without an eero account.
+
+[1.0.2]: https://github.com/JakeCoolnia/ZeroPlus/releases/tag/v1.0.2
+[1.0.1]: https://github.com/JakeCoolnia/ZeroPlus/releases/tag/v1.0.1
+[1.0.0]: https://github.com/JakeCoolnia/ZeroPlus/releases/tag/v1.0.0

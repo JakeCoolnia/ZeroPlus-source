@@ -1,0 +1,218 @@
+'use strict';
+/**
+ * eero cloud API client (runs in the Electron main process).
+ *
+ * eero has no official public API. This talks to the same endpoint the eero
+ * mobile app uses (https://api-user.e2ro.com), as documented by community
+ * projects such as 343max/eero-client and schmittx/home-assistant-eero.
+ *
+ * Auth flow (passwordless, same as the eero app):
+ *   1. POST /2.2/login          { login: "+15551234567" | "me@example.com" } -> data.user_token
+ *   2. eero texts/emails a verification code to that phone/email
+ *   3. POST /2.2/login/verify   { code } with cookie s=<user_token>
+ *   4. The user_token is now the session. Send it as cookie "s" on every call.
+ *   5. On 401 + error.session.refresh -> POST /2.2/login/refresh for a new token.
+ */
+
+const BASE = 'https://api-user.e2ro.com';
+// eero only sends sign-in codes reliably to clients that look like its own app,
+// so identify the same way the eero iOS app (and other community clients) do.
+const EERO_USER_AGENT = 'eero-ios/2026.8.1 (iPhone; iOS 18.5)';
+const COOKIE_TOKEN = /(?:^|,\s*)s=([^; ,]+)/;
+const RETIRED_TOKEN = /^eero-web-/;
+const REFRESH_ERRORS = new Set(['error.session.refresh', 'error.session.invalid']);
+const PATH_RE = /^\/2\.\d\/[A-Za-z0-9_\-/.:%?=&+,]*$/;
+const LOG_LIMIT = 150;
+
+const FRIENDLY = {
+  'error.login.invalid': 'That phone number or email is not linked to an eero account.',
+  'error.login.code.invalid': 'That verification code is not right. Check the code and try again.',
+  'error.verify.invalid': 'That verification code is not right. Check the code and try again.',
+  'error.login.code.expired': 'That code has expired. Request a new one.',
+  'error.session.invalid': 'Your eero session expired. Please sign in again.',
+  'error.session.refresh': 'Your eero session expired. Please sign in again.',
+  'error.throttled': 'Too many attempts. Wait a minute and try again.',
+};
+
+class EeroError extends Error {
+  constructor(message, status = 0, code = null) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function describe(json, status) {
+  const code = json?.meta?.error || null;
+  if (code && FRIENDLY[code]) return { code, message: FRIENDLY[code] };
+  if (code) return { code, message: `eero returned "${code}" (HTTP ${status})` };
+  if (status === 404) return { code, message: 'This feature is not available for your network (HTTP 404).' };
+  if (status === 403) return { code, message: 'Your account does not have permission for this (HTTP 403).' };
+  if (status === 429) return { code, message: 'eero is rate limiting requests. Try again shortly.' };
+  return { code, message: `eero API error (HTTP ${status})` };
+}
+
+class EeroClient {
+  constructor({ getToken, setToken, userAgent }) {
+    this.getToken = getToken;
+    this.setToken = setToken;
+    this.userAgent = userAgent || 'ZeroPlus';
+    this.pendingToken = null;
+    this.pendingIdentifier = null;
+    this.log = [];
+    this.seq = 0;
+    this.refreshing = null;
+  }
+
+  record(entry) {
+    this.log.unshift({ id: ++this.seq, time: new Date().toISOString(), ...entry });
+    if (this.log.length > LOG_LIMIT) this.log.length = LOG_LIMIT;
+  }
+
+  async raw(method, path, { body, token, form } = {}) {
+    const headers = { Accept: 'application/json', 'X-Accept-Language': 'en-US', 'User-Agent': EERO_USER_AGENT };
+    if (token) {
+      headers.Cookie = `s=${token}`;
+      headers['X-User-Token'] = token;
+    }
+    let payload;
+    if (body !== undefined && body !== null) {
+      if (form) {
+        headers['Content-Type'] = 'application/x-www-form-urlencoded';
+        // Arrays become repeated keys (colors[]=blue&colors[]=white); null/undefined are skipped.
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(body)) {
+          if (v === null || v === undefined) continue;
+          for (const item of Array.isArray(v) ? v : [v]) params.append(k, String(item));
+        }
+        payload = params.toString();
+      } else {
+        headers['Content-Type'] = 'application/json';
+        payload = JSON.stringify(body);
+      }
+    }
+    const started = performance.now();
+    let res;
+    try {
+      res = await fetch(BASE + path, { method, headers, body: payload, signal: AbortSignal.timeout(25000) });
+    } catch (e) {
+      const ms = Math.round(performance.now() - started);
+      this.record({ method, path, status: 0, ms, error: 'network' });
+      throw new EeroError('Could not reach the eero cloud. Check your internet connection.', 0, 'network');
+    }
+    const text = await res.text();
+    let json = null;
+    try { json = text ? JSON.parse(text) : null; } catch { /* non-JSON body */ }
+    const ms = Math.round(performance.now() - started);
+    this.record({ method, path, status: res.status, ms, error: res.ok ? null : json?.meta?.error || null });
+    const cookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie().join(', ') : res.headers.get('set-cookie') || '';
+    const cookieToken = cookies.match(COOKIE_TOKEN)?.[1] ?? null;
+    return { status: res.status, ok: res.ok, json, cookieToken };
+  }
+
+  async request(method, path, { body, form } = {}) {
+    method = String(method || 'GET').toUpperCase();
+    if (!['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) throw new EeroError('Unsupported method', 400, 'client');
+    if (typeof path !== 'string' || !PATH_RE.test(path) || path.includes('..')) {
+      throw new EeroError('Blocked request to an unexpected path', 400, 'client');
+    }
+    const token = this.getToken();
+    if (!token) throw new EeroError('You are not signed in.', 401, 'auth.none');
+
+    let r = await this.raw(method, path, { body, form, token });
+    if (r.status === 401 && REFRESH_ERRORS.has(r.json?.meta?.error)) {
+      // Another request may already have refreshed the token while this one was in flight.
+      if (this.getToken() === token) await this.refresh();
+      else if (this.refreshing) await this.refreshing;
+      r = await this.raw(method, path, { body, form, token: this.getToken() });
+    }
+    if (r.status === 401) {
+      this.setToken(null);
+      throw new EeroError('Your eero session expired. Please sign in again.', 401, 'auth.expired');
+    }
+    if (!r.ok) {
+      const d = describe(r.json, r.status);
+      throw new EeroError(d.message, r.status, d.code);
+    }
+    return r.json && 'data' in r.json ? r.json.data : r.json;
+  }
+
+  /**
+   * Refresh the session once, even when several requests hit an expired token at the
+   * same time. (Parallel refreshes would race: the later ones send the already-rotated
+   * token, fail, and sign the user out.)
+   */
+  refresh() {
+    if (!this.refreshing) this.refreshing = this.doRefresh().finally(() => { this.refreshing = null; });
+    return this.refreshing;
+  }
+
+  async doRefresh() {
+    const token = this.getToken();
+    const r = await this.raw('POST', '/2.2/login/refresh', { token });
+    const next = r.cookieToken ?? r.json?.data?.user_token;
+    if (!r.ok || !next) {
+      this.setToken(null);
+      throw new EeroError('Your eero session expired. Please sign in again.', 401, 'auth.expired');
+    }
+    this.setToken(next);
+  }
+
+  async login(identifier) {
+    const login = String(identifier || '').trim();
+    if (!login) throw new EeroError('Enter your phone number or email.', 400, 'client');
+    const r = await this.raw('POST', '/2.2/login', { body: { login }, form: true });
+    const pending = r.json?.data?.user_token ?? r.cookieToken;
+    if (!r.ok || !pending) {
+      const d = describe(r.json, r.status);
+      throw new EeroError(r.ok ? 'eero did not start the sign-in. Try again.' : d.message, r.status, d.code);
+    }
+    this.pendingToken = pending;
+    this.pendingIdentifier = login;
+    return { sent: true, to: login };
+  }
+
+  async resend() {
+    if (!this.pendingToken) throw new EeroError('Start sign-in again.', 400, 'client');
+    const r = await this.raw('POST', '/2.2/login/resend', { token: this.pendingToken });
+    if (!r.ok) {
+      const d = describe(r.json, r.status);
+      throw new EeroError(d.message, r.status, d.code);
+    }
+    const next = r.cookieToken ?? r.json?.data?.user_token;
+    if (next) this.pendingToken = next;
+    return { sent: true, to: this.pendingIdentifier };
+  }
+
+  async verify(code, remember = true) {
+    if (!this.pendingToken) throw new EeroError('Request a verification code first.', 400, 'client');
+    const clean = String(code || '').replace(/\D/g, '');
+    if (clean.length < 4) throw new EeroError('Enter the code eero sent you.', 400, 'client');
+    const r = await this.raw('POST', '/2.2/login/verify', { body: { code: clean }, token: this.pendingToken, form: true });
+    if (!r.ok) {
+      const d = describe(r.json, r.status);
+      throw new EeroError(d.code ? d.message : 'That verification code was not accepted.', r.status, d.code);
+    }
+    const session = r.cookieToken ?? r.json?.data?.user_token ?? r.json?.data?.session_token ?? this.pendingToken;
+    if (!session || RETIRED_TOKEN.test(session)) {
+      this.pendingToken = null;
+      throw new EeroError('eero returned a sign-in Zero+ can’t use. Please sign in again.', 400, 'auth.retired');
+    }
+    this.setToken(session, remember);
+    this.pendingToken = null;
+    this.pendingIdentifier = null;
+    return { signedIn: true };
+  }
+
+  async logout() {
+    const token = this.getToken();
+    this.setToken(null);
+    if (token) {
+      try { await this.raw('POST', '/2.2/logout', { token }); } catch { /* best effort */ }
+    }
+    this.pendingToken = null;
+    return { signedOut: true };
+  }
+}
+
+module.exports = { EeroClient, EeroError };

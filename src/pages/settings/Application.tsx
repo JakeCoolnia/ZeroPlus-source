@@ -1,0 +1,196 @@
+import { useEffect, useState } from 'react';
+import { BrandMark } from '../../components/BrandMark';
+import { Bell, CircleCheck, Cpu, Download, FolderOpen, LogOut, Palette, RefreshCw, Rocket, RotateCcw, Settings2, UserRound } from 'lucide-react';
+import { useApp } from '../../state';
+import { appApi, bridge, isDesktop, unwrap, type AppInfo, type UpdaterState } from '../../lib/api';
+import { fmtBytes, timeAgo } from '../../lib/format';
+import { Badge, Button, Card, KV, Meter, Notice, PageHeader, Segmented, Select, SettingRow, Toggle } from '../../components/ui';
+
+const ACCENTS = [
+  { id: 'blue', color: '#3d9bff' },
+  { id: 'violet', color: '#a78bfa' },
+  { id: 'teal', color: '#2dd4bf' },
+  { id: 'green', color: '#4ade80' },
+  { id: 'amber', color: '#fbbf24' },
+  { id: 'rose', color: '#fb7185' },
+];
+
+export default function Application() {
+  const { prefs, updatePrefs, toast, signOut, account, mode } = useApp();
+  const [info, setInfo] = useState<AppInfo | null>(null);
+  const [upd, setUpd] = useState<UpdaterState>({ status: 'idle' });
+  const [checking, setChecking] = useState(false);
+
+  useEffect(() => {
+    appApi.info().then(setInfo).catch(() => {});
+    if (!bridge) return;
+    unwrap(bridge.updater.state()).then(setUpd).catch(() => {});
+    return bridge.updater.onEvent(setUpd);
+  }, []);
+
+  const check = async () => {
+    if (!bridge) return;
+    setChecking(true);
+    try {
+      await unwrap(bridge.updater.check());
+    } catch (e: any) {
+      toast(e.message, 'info');
+    } finally {
+      setChecking(false);
+    }
+  };
+  const download = async () => { try { await unwrap(bridge!.updater.download()); } catch (e: any) { toast(e.message, 'bad'); } };
+  const install = async () => { try { await unwrap(bridge!.updater.install()); } catch (e: any) { toast(e.message, 'bad'); } };
+
+  const statusText: Record<UpdaterState['status'], string> = {
+    idle: 'No update check has run yet.',
+    checking: 'Checking for updates…',
+    available: `Version ${upd.version} is available.`,
+    none: 'You’re on the latest version.',
+    downloading: `Downloading update… ${Math.round(upd.percent ?? 0)}%`,
+    downloaded: `Version ${upd.version} is ready to install.`,
+    error: upd.message ?? 'The update check failed.',
+  };
+
+  return (
+    <div className="page">
+      <PageHeader title="Application" subtitle="Zero+ version, updates and preferences" />
+
+      <section className="card version-hero">
+<BrandMark size={56} />
+        <div style={{ flex: 1 }}>
+          <h2>Zero+ <span className="mono" style={{ fontSize: 15, color: 'var(--muted)' }}>v{info?.version ?? '—'}</span>
+            {info && <Badge tone={info.packaged ? 'good' : 'warn'}>{info.packaged ? 'Installed build' : isDesktop ? 'Development build' : 'Browser preview'}</Badge>}
+            <Badge>{prefs.updateChannel === 'beta' ? 'Beta channel' : 'Stable channel'}</Badge>
+          </h2>
+          <p>A desktop control center for eero networks · {info?.platform === 'win32' ? 'Windows' : info?.platform} {info?.arch}</p>
+        </div>
+        <Button variant="primary" icon={RefreshCw} loading={checking || upd.status === 'checking'} disabled={!isDesktop} onClick={check}>Check for updates</Button>
+      </section>
+
+      <div className="grid g-main">
+        <Card title="App updates" icon={Download}>
+          <div className="status-line">
+            {upd.status === 'none' ? <CircleCheck size={18} style={{ color: 'var(--good)' }} /> : <Download size={18} className="muted" />}
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 580 }}>{statusText[upd.status]}</div>
+              {upd.at && <div className="muted" style={{ fontSize: 12 }}>Last checked {timeAgo(upd.at)}</div>}
+            </div>
+            {upd.status === 'available' && <Button variant="primary" icon={Download} onClick={download}>Download</Button>}
+            {upd.status === 'downloaded' && <Button variant="primary" icon={RotateCcw} onClick={install}>Restart to update</Button>}
+          </div>
+          {upd.status === 'downloading' && (
+            <div className="mt-16">
+              <Meter value={upd.percent ?? 0} />
+              <div className="muted mt-8" style={{ fontSize: 12 }}>{fmtBytes(upd.bytesPerSecond)}/s · {fmtBytes(upd.total)} total</div>
+            </div>
+          )}
+          {info?.packaged && info.updatesConfigured === false && (
+            <div className="mt-16"><Notice tone="info">This build has no update server set up, so install new versions by running the new installer.</Notice></div>
+          )}
+          {info && !info.packaged && (
+            <div className="mt-16"><Notice tone="info">Automatic updates work in the installed app. In development, run <span className="mono">npm run dist</span> to build an installer.</Notice></div>
+          )}
+          <div className="mt-16">
+            <SettingRow title="Check for updates automatically" desc="Checks at launch and every few hours.">
+              <Toggle checked={prefs.autoCheckUpdates} onChange={(v) => updatePrefs({ autoCheckUpdates: v })} label="Auto check" />
+            </SettingRow>
+            <SettingRow title="Download updates in the background" desc="Updates install the next time you quit Zero+.">
+              <Toggle checked={prefs.autoDownloadUpdates} onChange={(v) => updatePrefs({ autoDownloadUpdates: v })} label="Auto download" />
+            </SettingRow>
+            <SettingRow title="Update channel" desc="Beta gets new features first and may be less stable.">
+              <Segmented value={prefs.updateChannel} onChange={(v) => updatePrefs({ updateChannel: v })} options={[{ value: 'stable', label: 'Stable' }, { value: 'beta', label: 'Beta' }]} />
+            </SettingRow>
+          </div>
+        </Card>
+
+        <Card title="Version info" icon={Cpu}>
+          <KV items={[
+            ['Zero+', <span className="mono">{info?.version ?? '—'}</span>],
+            ['Electron', <span className="mono">{info?.electron ?? '—'}</span>],
+            ['Chromium', <span className="mono">{info?.chrome ?? '—'}</span>],
+            ['Node.js', <span className="mono">{info?.node ?? '—'}</span>],
+            ['V8', <span className="mono">{info?.v8 ?? '—'}</span>],
+            ['OS', <span className="mono">{info ? `${info.platform} ${info.osRelease} (${info.arch})` : '—'}</span>],
+            ['Locale', info?.locale],
+          ]} />
+        </Card>
+      </div>
+
+      <div className="grid g-2">
+        <Card title="Preferences" icon={Settings2}>
+          <SettingRow title="Auto-refresh" desc="How often Zero+ pulls fresh data from eero.">
+            <Select value={prefs.refreshInterval} onChange={(v) => updatePrefs({ refreshInterval: Number(v) })}
+              options={[{ value: 0, label: 'Off' }, { value: 30, label: 'Every 30 seconds' }, { value: 60, label: 'Every minute' }, { value: 300, label: 'Every 5 minutes' }]} />
+          </SettingRow>
+          <SettingRow title="Confirm risky actions" desc="Ask before restarts, blocks, deletes and Wi‑Fi changes.">
+            <Toggle checked={prefs.confirmDangerous} onChange={(v) => updatePrefs({ confirmDangerous: v })} label="Confirm" />
+          </SettingRow>
+          <SettingRow title={<span className="row"><Palette size={14} className="muted" />Accent color</span>}>
+            <div className="accent-pick">
+              {ACCENTS.map((a) => (
+                <button key={a.id} className={prefs.accent === a.id ? 'active' : ''} style={{ background: a.color }} aria-label={a.id} title={a.id} onClick={() => updatePrefs({ accent: a.id })} />
+              ))}
+            </div>
+          </SettingRow>
+        </Card>
+
+        <Card title="Account & data" icon={UserRound}>
+          <SettingRow title={mode === 'demo' ? 'Demo account' : account?.name ?? 'eero account'} desc={mode === 'demo' ? 'You’re exploring sample data. Nothing is sent to eero.' : account?.email?.value ?? account?.phone?.value}>
+            <Button icon={LogOut} onClick={signOut}>{mode === 'demo' ? 'Exit demo' : 'Sign out'}</Button>
+          </SettingRow>
+          <SettingRow title="App data folder" desc={info?.userData ?? 'Settings and your encrypted session live here.'}>
+            <Button icon={FolderOpen} disabled={!isDesktop} onClick={() => bridge?.app.openDataFolder()}>Open</Button>
+          </SettingRow>
+          <SettingRow title="Restart Zero+" desc="Reloads the app completely.">
+            <Button icon={RotateCcw} disabled={!isDesktop} onClick={() => bridge?.app.relaunch()}>Restart</Button>
+          </SettingRow>
+        </Card>
+      </div>
+
+      <Card title="Background & alerts" icon={Bell} subtitle="Zero+ checks your network every 2 minutes, even while its window is closed, and shows Windows notifications."
+        actions={isDesktop && <>
+          <Button size="sm" onClick={() => bridge?.app.testNotification()}>Send test alert</Button>
+          <Button size="sm" variant="ghost" onClick={async () => { await bridge?.app.checkNow(); toast('Checked your network.', 'good'); }}>Check now</Button>
+        </>}>
+        {!isDesktop && <Notice tone="info">Alerts and the tray icon work in the desktop app.</Notice>}
+        <div className="grid g-2" style={{ gap: '0 28px' }}>
+          <div>
+            <SettingRow title="Keep running in the tray" desc="Closing the window hides Zero+ to the system tray so alerts keep working. Quit from the tray icon.">
+              <Toggle checked={prefs.keepInTray} onChange={(v) => updatePrefs({ keepInTray: v })} label="Keep in tray" />
+            </SettingRow>
+            <SettingRow title="Start when I sign in to Windows" desc="Opens hidden in the tray so alerts start right away.">
+              <Toggle checked={prefs.startAtLogin} onChange={(v) => updatePrefs({ startAtLogin: v })} label="Start at login" />
+            </SettingRow>
+            <SettingRow title="Desktop alerts" desc="Master switch for the alerts on the right.">
+              <Toggle checked={prefs.alertsEnabled} onChange={(v) => updatePrefs({ alertsEnabled: v })} label="Alerts" />
+            </SettingRow>
+          </div>
+          <div>
+            {([
+              ['alertInternet', 'Internet down or back up'],
+              ['alertEeroOffline', 'An eero goes offline or comes back'],
+              ['alertNewDevice', 'A new device joins'],
+              ['alertPresence', 'Watched devices arrive or leave'],
+              ['alertDataCap', 'Data allowance 80% and 100% used'],
+            ] as const).map(([k, label]) => (
+              <SettingRow key={k} title={label}>
+                <Toggle checked={!!prefs[k]} disabled={!prefs.alertsEnabled} onChange={(v) => updatePrefs({ [k]: v } as any)} label={label} />
+              </SettingRow>
+            ))}
+          </div>
+        </div>
+      </Card>
+
+      <Card title="Publishing updates" icon={Rocket} subtitle="How to push a new version to every installed copy">
+        <ol style={{ margin: 0, paddingLeft: 20, color: 'var(--text-2)', lineHeight: 1.9 }}>
+          <li>Set <span className="mono">build.publish.owner</span> and <span className="mono">repo</span> in <span className="mono">package.json</span> to your GitHub repository.</li>
+          <li>Raise <span className="mono">version</span> in <span className="mono">package.json</span> (for example 1.0.0 → 1.1.0).</li>
+          <li>Run the release command with a GitHub token that can create releases:</li>
+        </ol>
+        <div className="code mt-8">{'$env:GH_TOKEN = "<your token>"\nnpm run release'}</div>
+        <p className="muted mt-8" style={{ fontSize: 12.5 }}>Installed copies find the new GitHub Release on their next check, download it, and install it when restarted.</p>
+      </Card>
+    </div>
+  );
+}

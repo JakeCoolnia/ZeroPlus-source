@@ -1,0 +1,330 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="Zero+ for eero: your eero network, on your desktop" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/JakeCoolnia/ZeroPlus/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/JakeCoolnia/ZeroPlus?style=for-the-badge&color=288cff&label=Latest"></a>
+  <a href="https://github.com/JakeCoolnia/ZeroPlus/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/JakeCoolnia/ZeroPlus/total?style=for-the-badge&color=ffd23f&labelColor=1d2333&label=Downloads"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows11&logoColor=white">
+  <img alt="Built with Electron and React" src="https://img.shields.io/badge/Electron%20%2B%20React-1d2333?style=for-the-badge&logo=electron&logoColor=9FEAF9">
+</p>
+
+<p align="center">
+  <b>Zero+</b> is a free Windows app that puts your whole eero mesh network on your desktop.<br>
+  See every eero, device and profile at a glance, change settings in seconds, and get alerts when something goes wrong.
+</p>
+
+<p align="center">
+  <a href="https://github.com/JakeCoolnia/ZeroPlus/releases/latest"><img alt="Download Zero+ for Windows" src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20%20Download%20for%20Windows-288cff?style=for-the-badge"></a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/overview.png" alt="Zero+ Overview page" width="92%">
+</p>
+
+> [!NOTE]
+> All screenshots use Zero+'s built-in **demo network**. Names, addresses and numbers are made up.
+
+---
+
+## ✨ Highlights
+
+| | | |
+|:---:|:---:|:---:|
+| 🏠 **Overview at a glance**<br><sub>Health, speeds vs your plan, top devices, who's home</sub> | 📱 **Every device**<br><sub>Pause, block, rename, sort, group and watch</sub> | 🗺️ **Live network map**<br><sub>See exactly how each device connects</sub> |
+| 📶 **Signal insights**<br><sub>Coverage by room, weak devices, signal history</sub> | 📊 **Data usage**<br><sub>By device, eero or profile, 24 hours or 7 days</sub> | 👨‍👩‍👧 **Profiles & filters**<br><sub>Schedules, block and allow lists, bulk import</sub> |
+| ⚙️ **Every setting, explained**<br><sub>Plain-English help and a recommendation for each</sub> | 🩺 **Troubleshooting**<br><sub>Health check and step-by-step fixes</sub> | 🔔 **Desktop alerts**<br><sub>Outages, new devices, arrivals, data caps</sub> |
+| 💾 **Backup & restore**<br><sub>Keep your profiles, reservations and ports safe</sub> | 🔐 **Private by design**<br><sub>Encrypted sign-in that never leaves your PC</sub> | 🔄 **Updates itself**<br><sub>New versions download quietly in the background</sub> |
+
+---
+
+## 🧭 Everything Zero+ can do
+
+```mermaid
+mindmap
+  root((⚡ Zero+))
+    🏠 Overview
+      Network health
+      Speeds vs plan
+      Top devices
+      Who's home
+    📡 Network
+      eeros
+      Devices
+      Network map
+      Profiles
+      Signal
+      Activity
+    ⚙️ Settings
+      Wi‑Fi & guest
+      Advanced network
+      Reservations & ports
+      Updates & admins
+      Backup & restore
+    🩺 Help
+      Health check
+      Guided fixes
+      eero diagnostics
+      Light & reset guide
+    🔔 Alerts
+      Internet down
+      eero offline
+      New devices
+      Arrivals & departures
+      Data allowance
+```
+
+### 🏠 Overview
+
+Your network on one screen.
+
+- 🟢 **Network status** with your public IP, gateway, Wi‑Fi name, internet provider and eero Plus status
+- ⚡ **Download and upload speeds** from eero's latest test, with a bar showing how they compare with your internet plan
+- 🧮 **Live tiles** for devices online (and how many are wired), eeros online, data used today and your guest network, which you can switch on or off right from its tile
+- 🕸️ **Mesh view** showing how your eeros connect, with a device count on each
+- 🏆 **Top devices** by data used in the last 24 hours
+- 🏡 **Who's home**, for the phones you choose to watch
+- ⏸️ **Profiles** with a pause switch for each, so you can cut the internet for the kids' devices in one click
+- 🏎️ **Run a speed test** or **restart the network** from the header
+
+### 📱 Devices
+
+<img src="docs/screenshots/devices.png" alt="Devices page" width="100%">
+
+- 🔢 **Summary tiles** for online, Wi‑Fi (with a 2.4 / 5 / 6 GHz breakdown), wired and paused devices. Click a tile to filter the list
+- 🔎 **Search** by name, IP, MAC address, maker, eero or profile, and filter by online, offline, guest or blocked
+- ↕️ **Sort** by name, data used, signal strength or IP address, and **group by eero**
+- 📡 **Connection at a glance**: which eero each device uses, signal bars, band and dBm, or wired
+- 📈 **Data used in the last 24 hours** with a bar for each device
+- ⏯️ **Pause or resume** any device's internet in one click
+- ⚡ **Live speeds**: ask eero for real-time download and upload rates per device
+
+<img src="docs/screenshots/device-panel.png" alt="Device details panel" width="100%">
+
+Click any device to open its panel:
+
+- ✏️ **Rename** it and set its **device type** (the icon updates here and in the eero app)
+- 👥 **Move it into a profile**, or take it out of one
+- 🚫 **Block** a device so it can't rejoin, or unblock it
+- 📌 **Reserve its IP address**
+- 👀 **Watch this device** to get a desktop alert when it arrives home or leaves
+- 🧾 **Full details**: IP and MAC (with copy buttons), hostname, band, link rate, data used, guest or main network, first seen
+
+### 🗺️ Network map
+
+<img src="docs/screenshots/network-map.png" alt="Network map" width="100%">
+
+- 🕸️ An **interactive map** of your internet connection, every eero and every device, laid out to fill your window
+- 🎨 **Colour-coded links** show signal strength (strong, fair, weak), dashed for Wi‑Fi and solid for wired
+- 🔍 **Filter** by band (2.4, 5, 6 GHz or wired), **search** for a device, and show or hide offline devices
+- 🖱️ **Zoom, pan and full screen**, with labels that appear as you zoom in
+- 💬 **Click anything** for its details, and pause a device right from the map
+
+### 👨‍👩‍👧 Profiles
+
+<img src="docs/screenshots/profiles.png" alt="Profiles" width="100%">
+
+- ➕ **Create profiles** for people or groups of devices and **pause** them instantly
+- 🕘 **Schedules** such as bedtime or homework time
+- 🛡️ **Content filters** (eero Plus): adult content, violence, social media, gaming, SafeSearch and YouTube restrictions
+- 📋 **Block and allow lists** per profile, with **bulk import**: paste a list, a hosts file or an ad-block list and Zero+ adds every domain, pacing itself for eero
+- 📤 **Export** a list, or remove many domains at once
+- 😴 **Pause unassigned devices** in one go
+
+### 📡 eeros
+
+<img src="docs/screenshots/eeros.png" alt="eeros page" width="100%">
+
+- 📟 Each eero's **model, firmware, status, connected devices** and how strongly it links to the mesh
+- 💡 **Status light** on or off, with **brightness** control
+- 🔦 **Find my eero**: make its light blink so you can spot it
+- ✏️ **Rename**, **restart** or **remove** an eero
+- 📍 **Placement test** to check whether an eero is in a good spot
+- 🔌 **Ethernet port** details and actions, plus **firmware history**
+
+### 📶 Signal
+
+<img src="docs/screenshots/signal.png" alt="Signal page" width="100%">
+
+- 🚦 **Signal quality** across every wireless device: excellent, good, fair and weak
+- 📻 **Bands in use**: how many devices are on 2.4, 5 and 6 GHz
+- 💡 **Tips** for devices with a weak signal
+- 🏠 **Coverage by room**: the average link quality of the devices on each eero
+- 🔗 **Mesh backhaul**: how well each eero talks to the rest of the mesh
+- 📉 **Signal history** sparklines for each device, recorded on your PC
+
+### 📊 Activity
+
+<img src="docs/screenshots/activity.png" alt="Activity page" width="100%">
+
+- 📈 **Data usage charts** for the last 24 hours or 7 days, download and upload
+- 🎯 Narrow it to the **whole network, one eero, one profile or one device**
+- 🏆 **Who used the most**, ranked by device, eero or profile
+- 📜 **Event log** of devices connecting and disconnecting, speed tests and network changes
+
+### 🌐 Internet
+
+- 📈 **Speed test history** for download and upload
+- 💰 **Your internet plan**: enter your plan speeds and Zero+ rates every test against them
+- 📆 **Monthly data allowance**: track usage through your billing month, see a projection, and get alerts at 80% and 100%
+- 🧾 **Connection details** and your provider's location
+
+### ⚙️ Settings
+
+<img src="docs/screenshots/wifi.png" alt="Wi-Fi settings" width="100%">
+
+**📶 Wi‑Fi network**
+- Change the **network name and password**, with a password generator and strength meter
+- **Per-band security** (WPA2, WPA2 + WPA3, WPA3) and band details: width, channels and device share
+- 📱 **QR code** so phones can join by pointing their camera, plus copy Wi‑Fi details
+
+**🧳 Guest network**
+- Turn it **on or off**, change its **name and password**, and share a **QR code**
+
+<img src="docs/screenshots/advanced.png" alt="Advanced network settings with explanations" width="100%">
+
+**🛠️ Advanced network**: every setting has a **"What does this do?"** explanation with when to change it, what to watch out for and a **recommendation**
+- 🌍 **Internet**: IPv6, provider (WAN) settings for DHCP, static IP, PPPoE and VLAN
+- 🧭 **Network services**: router or bridge mode, DHCP address range, NAT port mode, custom **DNS** with Cloudflare, Google and Quad9 presets, DNS caching, **UPnP**, **SQM** (optimise for gaming and calls), Dynamic DNS, eero Simple Setup
+- 📡 **Wireless**: client steering, fast roaming (802.11r), Wi‑Fi 7 multi-link, legacy mode, power saving and schedules
+- 🛡️ **Security filters** (eero Plus): block threats and ad blocking
+- 🏡 **Smart home**: Thread border router and credentials, eero Built-in, Amazon account, Zigbee hub, HomeKit
+
+**🔀 Reservations & ports**
+- **IP reservations**: add, edit and remove
+- **Port forwarding**, including port ranges, with on/off switches
+- **IPv6 firewall rules** (pinholes)
+
+**⬆️ Updates & admins**
+- **eeroOS** status, **install updates now**, choose the **update window** and read the **release notes**
+- **Firmware for each eero**
+- **Admins**: invite people with a one-time link, remove admins, see what each role can do
+- **Transfer or delete** the network (owner only, with typed confirmation)
+
+**💾 Backup & restore**
+- **Export** your profiles, schedules, block and allow lists, reservations and port forwards to a file
+- **Restore** compares the backup with your network, shows exactly what it would add, and only sends what you tick
+
+**👤 Account & 🖥️ Application**
+- Edit your **name, email and mobile** (with verification), eero app and email alerts, and network alert switches
+- Your **networks and eero Plus subscription**
+- **Auto-updates**, update channel (stable or beta), **accent colour**, refresh speed, confirmation prompts, **start with Windows** and **keep running in the tray**
+
+### 🩺 Troubleshooting
+
+<img src="docs/screenshots/troubleshooting-guide.png" alt="Troubleshooting guide" width="100%">
+
+- ✅ **Automatic health check** of your internet, eeros, mesh links, firmware, speed, device signal, last restart and (optionally) this PC's connection
+- 🧩 **"What's going wrong?"** guides for 8 common problems: internet down, slow internet, Wi‑Fi dropping, one device won't connect, weak signal in a room, lag in games or calls, smart home device won't join, and a red eero light. Each shows **what Zero+ sees** on your network, **one-click fixes**, and **numbered steps to try yourself**
+- 🔄 **Quick fixes**: speed test, restart the network or a single eero, reload data
+- 🧪 **eero diagnostics** for the problem you choose
+- 💡 **eero light guide** and **reset button guide**
+- 🌐 **PC connection check**, **API log** and a **diagnostic report** to paste into a support chat
+
+### 🔔 Desktop alerts and system tray
+
+Zero+ keeps an eye on your network from the system tray, even with its window closed.
+
+| Alert | When |
+|---|---|
+| 🌐 Internet down / back | Your gateway loses or regains its internet connection |
+| 📡 eero offline / back | Any eero stops responding or comes back |
+| 🆕 New device | A device joins your network for the first time |
+| 🏡 Arrived / left | A device you're watching comes home or leaves |
+| 📊 Data allowance | You pass 80% and 100% of your monthly allowance |
+| ⬆️ Update ready | A new version of Zero+ has downloaded |
+
+Click an alert to jump to the right page. You can also see eero's own notification history from the 🔔 bell.
+
+---
+
+## 🔐 How it works
+
+```mermaid
+flowchart LR
+  subgraph PC["💻 Your PC"]
+    UI["🖥️ Zero+ window"] <--> Core["⚙️ Zero+ background<br/>(tray, alerts)"]
+    Core --- Vault[("🔐 Encrypted sign-in<br/>Windows data protection")]
+  end
+  Core <-->|"HTTPS"| Cloud["☁️ eero cloud"]
+  Cloud <--> Net["📡 Your eeros<br/>and devices"]
+  Core -.->|"checks for updates"| GH["🐙 GitHub Releases"]
+```
+
+- 🔑 **Sign in like the eero app**: enter your email or mobile and type the one-time code eero sends. There's no password.
+- 🏠 **Talks only to eero**: Zero+ connects straight from your PC to eero's servers. There's no Zero+ server in between and no tracking.
+- 🔐 **Your sign-in stays on your PC**, encrypted with Windows data protection so only your Windows account can read it.
+- 🧪 **Demo mode** lets you try every screen with a sample network, no account needed.
+
+### 🔄 Automatic updates
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Z as ⚡ Zero+
+  participant G as 🐙 GitHub Releases
+  Z->>G: Is there a newer version? (at launch and every 4 hours)
+  G-->>Z: Yes, here it is
+  Z->>Z: Download quietly in the background
+  Z-->>Z: 🔔 "Update ready"
+  Note over Z: Installs the next time Zero+ restarts,<br/>keeping your sign-in and settings
+```
+
+---
+
+## 💻 Install
+
+1. ⬇️ Download **`ZeroPlus-Setup-x.y.z.exe`** from the [latest release](https://github.com/JakeCoolnia/ZeroPlus/releases/latest).
+2. ▶️ Run it. The installer isn't code-signed yet, so Windows SmartScreen may say **"Windows protected your PC"**. Click **More info → Run anyway**.
+3. 📁 Choose where to install (no admin rights needed). Zero+ adds Start menu and desktop shortcuts.
+4. 🔑 Sign in with the email or mobile number on your eero account.
+
+<p align="center"><img src="docs/screenshots/signin.png" alt="Zero+ sign-in screen" width="80%"></p>
+
+**Requirements:** Windows 10 or 11 (64-bit) and an eero network. Some features (usage history, content filters, ad and threat blocking) need an **eero Plus** subscription.
+
+Your settings and sign-in are kept in `%APPDATA%\Zero+` and survive updates and reinstalls.
+
+📝 See what's changed in each version in the [changelog](CHANGELOG.md). Found a bug or have an idea? [Open an issue](https://github.com/JakeCoolnia/ZeroPlus/issues/new/choose).
+
+---
+
+## ❓ FAQ
+
+<details>
+<summary><b>Is Zero+ made by eero?</b></summary>
+
+No. Zero+ is an independent app. See the notice below.
+</details>
+
+<details>
+<summary><b>Why does Windows warn me when I install it?</b></summary>
+
+New apps that aren't code-signed show a SmartScreen warning until enough people have installed them. Click **More info → Run anyway**.
+</details>
+
+<details>
+<summary><b>Can Zero+ see my eero password?</b></summary>
+
+eero accounts don't have passwords. You sign in with a one-time code, and the session Zero+ receives is stored encrypted on your PC.
+</details>
+
+<details>
+<summary><b>My text message code never arrives</b></summary>
+
+Use email sign-in instead. Texts don't always arrive, especially for accounts created with "Login with Amazon".
+</details>
+
+<details>
+<summary><b>Does it work with more than one eero network?</b></summary>
+
+Yes. If your account manages several networks, switch between them from the network picker at the top of the sidebar.
+</details>
+
+---
+
+## ⚠️ Unofficial app
+
+Zero+ uses eero's unofficial cloud API, the same one the eero mobile app talks to. It isn't made, endorsed or supported by eero or Amazon, and features may stop working if eero changes its service. eero is a trademark of eero LLC.
+
+<p align="center"><sub>Made with ⚡ for eero owners who live on their PC.</sub></p>

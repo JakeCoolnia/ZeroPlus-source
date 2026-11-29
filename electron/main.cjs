@@ -1,0 +1,425 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, shell, nativeTheme, clipboard, Tray, Menu, Notification, nativeImage, dialog } = require('electron');
+const path = require('path');
+const os = require('os');
+const fs = require('fs');
+const dns = require('dns').promises;
+const store = require('./store.cjs');
+const { EeroClient } = require('./eero-client.cjs');
+const { Monitor } = require('./monitor.cjs');
+const { drawIcon, drawIco } = require('./icon.cjs');
+
+// Data lives in %APPDATA%\Zero+. The app used to be called MeshDeck, so on first launch an old
+// "MeshDeck" folder is moved across (sign-in, preferences, alert state and signal history all
+// carry over). This must run before anything touches the data folder.
+function dataFolder() {
+  // For testing and screenshots: run a separate, signed-out copy with its own data folder.
+  if (process.env.ZEROPLUS_DATA_DIR) return path.resolve(process.env.ZEROPLUS_DATA_DIR);
+  const appData = app.getPath('appData');
+  const current = path.join(appData, 'Zero+');
+  const legacy = path.join(appData, 'MeshDeck');
+  if (!fs.existsSync(current) && fs.existsSync(legacy)) {
+    try {
+      fs.renameSync(legacy, current);
+    } catch (e) {
+      // Files still in use (an older copy is running): keep using the old folder this time.
+      console.warn('[data] could not move the MeshDeck folder:', e.message);
+      return legacy;
+    }
+  }
+  return current;
+}
+app.setPath('userData', dataFolder());
+const APP_ID = 'com.zeroplus.app';
+
+const START_HIDDEN = process.argv.includes('--hidden');
+let tray = null;
+let quitting = false;
+let trayHintShown = false;
+
+/**
+ * The icon as a multi-size .ico, drawn once and cached in the data folder, so Windows picks a
+ * pixel-exact size for the taskbar, title bar, tray and Start menu. Bump ICON_VERSION when the
+ * artwork changes (a new file name also makes Windows refresh its icon cache).
+ */
+const ICON_VERSION = 2;
+const ICON_FILE = path.join(app.getPath('userData'), `zeroplus-${ICON_VERSION}.ico`);
+try {
+  if (!fs.existsSync(ICON_FILE)) {
+    fs.mkdirSync(path.dirname(ICON_FILE), { recursive: true });
+    fs.writeFileSync(ICON_FILE, drawIco());
+    for (const f of fs.readdirSync(path.dirname(ICON_FILE))) {
+      if (/^zeroplus(-\d+)?\.ico$/.test(f) && f !== path.basename(ICON_FILE)) fs.rmSync(path.join(path.dirname(ICON_FILE), f), { force: true });
+    }
+  }
+} catch (e) { console.warn('[icon]', e.message); }
+const appIcon = fs.existsSync(ICON_FILE) ? nativeImage.createFromPath(ICON_FILE) : nativeImage.createFromBuffer(drawIcon(256));
+const iconPath = () => (fs.existsSync(ICON_FILE) ? ICON_FILE : appIcon);
+
+let autoUpdater = null;
+try {
+  ({ autoUpdater } = require('electron-updater'));
+} catch (e) {
+  console.warn('[updater] electron-updater not available:', e.message);
+}
+// electron-builder writes app-update.yml only when package.json has a publish target.
+// Without it the updater can't know where to look, so update checks are switched off.
+const UPDATES_CONFIGURED = !!autoUpdater && app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'));
+
+const DEV_URL = process.env.VITE_DEV_SERVER_URL;
+let win = null;
+let updaterState = { status: 'idle' };
+
+const client = new EeroClient({
+  getToken: () => store.getToken(),
+  setToken: (token, persist) => store.setToken(token, persist),
+  userAgent: `ZeroPlus/${app.getVersion()} (${process.platform})`,
+});
+
+// ---------- IPC helpers ----------
+const ok = (data) => ({ ok: true, data });
+const fail = (e) => ({
+  ok: false,
+  error: { message: e?.message || String(e), status: e?.status ?? 0, code: e?.code ?? null },
+});
+function handle(channel, fn) {
+  ipcMain.handle(channel, async (_event, ...args) => {
+    try {
+      return ok(await fn(...args));
+    } catch (e) {
+      return fail(e);
+    }
+  });
+}
+
+// ---------- Window ----------
+function createWindow() {
+  nativeTheme.themeSource = 'dark';
+  win = new BrowserWindow({
+    width: 1380,
+    height: 880,
+    minWidth: 1040,
+    minHeight: 660,
+    backgroundColor: '#090b10',
+    title: 'Zero+',
+    show: false,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: process.platform === 'win32' ? { color: '#090b10', symbolColor: '#aab2c5', height: 44 } : undefined,
+    trafficLightPosition: { x: 16, y: 14 },
+    icon: iconPath(),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+      devTools: !app.isPackaged,
+    },
+  });
+  // The page never needs the camera, mic, location etc., and never embeds other sites.
+  win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  win.webContents.on('will-attach-webview', (e) => e.preventDefault());
+
+  win.once('ready-to-show', () => { if (!START_HIDDEN || !store.getPrefs().keepInTray) win.show(); });
+  // Closing the window keeps Zero+ running in the tray (so alerts keep working), unless turned off.
+  win.on('close', (e) => {
+    if (quitting || !store.getPrefs().keepInTray) return;
+    e.preventDefault();
+    win.hide();
+    if (!trayHintShown) {
+      trayHintShown = true;
+      notify('Zero+ is still running', 'It keeps watching your network from the tray. Right-click the tray icon to quit.');
+    }
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (DEV_URL && url.startsWith(DEV_URL)) return;
+    if (!url.startsWith('file://')) e.preventDefault();
+  });
+
+  if (DEV_URL) win.loadURL(DEV_URL);
+  else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+}
+
+// ---------- Tray, notifications, login item ----------
+function showWindow(page) {
+  if (!win || win.isDestroyed()) createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  if (page) win.webContents.send('app:navigate', page);
+}
+
+function notify(title, body, page) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body, icon: appIcon, silent: false });
+  n.on('click', () => showWindow(page));
+  n.show();
+}
+
+function createTray() {
+  if (tray) return;
+  tray = new Tray(iconPath());
+  tray.setToolTip('Zero+');
+  const menu = Menu.buildFromTemplate([
+    { label: 'Open Zero+', click: () => showWindow() },
+    { label: 'Devices', click: () => showWindow('devices') },
+    { label: 'Network map', click: () => showWindow('map') },
+    { type: 'separator' },
+    { label: 'Check network now', click: () => monitor.tick() },
+    { type: 'separator' },
+    { label: 'Quit Zero+', click: () => { quitting = true; app.quit(); } },
+  ]);
+  tray.setContextMenu(menu);
+  tray.on('click', () => showWindow());
+}
+
+function applyLoginItem() {
+  const { startAtLogin } = store.getPrefs();
+  // In development the app runs through electron.exe, so pass the app folder too.
+  const args = app.isPackaged ? ['--hidden'] : [path.resolve(__dirname, '..'), '--hidden'];
+  app.setLoginItemSettings({ openAtLogin: !!startAtLogin, path: process.execPath, args });
+}
+
+/**
+ * In development, keep a "Zero+ (dev)" Start menu shortcut with the app's id and icon so Windows
+ * shows its notifications. It's named apart from the installer's "Zero+" shortcut so the two
+ * never overwrite each other. Old development shortcuts (MeshDeck, or a "Zero+" one pointing at
+ * electron.exe) are removed; an installed app's "Zero+" shortcut is left alone.
+ */
+function fixShortcutAppId() {
+  if (process.platform !== 'win32' || app.isPackaged || process.env.ZEROPLUS_DATA_DIR) return;
+  const dir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+  const lnk = path.join(dir, 'Zero+ (dev).lnk');
+  const isDevShortcut = (p) => { try { return /electron\.exe$/i.test(shell.readShortcutLink(p).target); } catch { return false; } };
+  try {
+    for (const old of ['MeshDeck.lnk', 'Zero+.lnk'].map((n) => path.join(dir, n))) {
+      if (fs.existsSync(old) && isDevShortcut(old)) fs.unlinkSync(old);
+    }
+    const ico = ICON_FILE;
+    if (!fs.existsSync(ico)) return;
+    shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? 'replace' : 'create', {
+      target: process.execPath,
+      args: `"${path.resolve(__dirname, '..')}"`,
+      cwd: path.resolve(__dirname, '..'),
+      description: 'Zero+ for eero',
+      icon: ico,
+      iconIndex: 0,
+      appUserModelId: APP_ID,
+    });
+  } catch { /* ignore */ }
+}
+
+const monitor = new Monitor({ client, store, notify });
+
+// ---------- Updater ----------
+function sendUpdater(status, extra = {}) {
+  updaterState = { status, ...extra, at: new Date().toISOString() };
+  win?.webContents.send('updater:event', updaterState);
+}
+
+function applyUpdaterPrefs() {
+  if (!autoUpdater) return;
+  const prefs = store.getPrefs();
+  autoUpdater.autoDownload = !!prefs.autoDownloadUpdates;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowPrerelease = prefs.updateChannel === 'beta';
+}
+
+function setupUpdater() {
+  if (!UPDATES_CONFIGURED) return;
+  applyUpdaterPrefs();
+  autoUpdater.on('checking-for-update', () => sendUpdater('checking'));
+  autoUpdater.on('update-available', (info) =>
+    sendUpdater('available', { version: info.version, releaseDate: info.releaseDate, releaseNotes: info.releaseNotes || null }),
+  );
+  autoUpdater.on('update-not-available', (info) => sendUpdater('none', { version: info?.version }));
+  autoUpdater.on('download-progress', (p) =>
+    sendUpdater('downloading', { percent: p.percent, bytesPerSecond: p.bytesPerSecond, transferred: p.transferred, total: p.total }),
+  );
+  autoUpdater.on('update-downloaded', (info) => {
+    sendUpdater('downloaded', { version: info.version });
+    notifyOnce(`ready:${info.version}`, `Zero+ ${info.version} is ready`, 'It installs the next time Zero+ restarts. Click to restart now from Settings → Application.');
+  });
+  autoUpdater.on('error', (err) => sendUpdater('error', { message: err?.message || 'Update failed' }));
+  // Without background downloads, still say when there's something new.
+  autoUpdater.on('update-available', (info) => {
+    if (!autoUpdater.autoDownload) notifyOnce(`available:${info.version}`, `Zero+ ${info.version} is available`, 'Open Settings → Application to download it.');
+  });
+
+  // Check soon after launch, then every 4 hours. The setting is read each time, so turning
+  // automatic checks on or off takes effect without restarting.
+  const autoCheck = () => { if (store.getPrefs().autoCheckUpdates) autoUpdater.checkForUpdates().catch(() => {}); };
+  setTimeout(autoCheck, 6000);
+  setInterval(autoCheck, 1000 * 60 * 60 * 4);
+}
+
+/** One desktop notification per update version, however often the check runs. */
+const notified = new Set();
+function notifyOnce(key, title, body) {
+  if (notified.has(key)) return;
+  notified.add(key);
+  notify(title, body, 'application');
+}
+
+function requireUpdater() {
+  if (!autoUpdater) throw new Error('The updater module is not installed.');
+  if (!app.isPackaged) throw new Error('Update checks run in the installed app. You are running a development build.');
+  if (!UPDATES_CONFIGURED) throw new Error('This build has no update server set up. Install new versions by running the new installer.');
+}
+
+// ---------- Network check ----------
+async function netcheck() {
+  const targets = [
+    { label: 'eero cloud API', host: 'api-user.e2ro.com', url: 'https://api-user.e2ro.com/2.2/' },
+    { label: 'Cloudflare', host: 'one.one.one.one', url: 'https://one.one.one.one/' },
+    { label: 'Google', host: 'www.google.com', url: 'https://www.google.com/generate_204' },
+  ];
+  return Promise.all(
+    targets.map(async (t) => {
+      const r = { label: t.label, host: t.host, address: null, dnsMs: null, httpMs: null, ok: false, error: null };
+      try {
+        const s = performance.now();
+        const a = await dns.lookup(t.host);
+        r.dnsMs = Math.round(performance.now() - s);
+        r.address = a.address;
+      } catch {
+        r.error = 'DNS lookup failed';
+        return r;
+      }
+      try {
+        const s = performance.now();
+        await fetch(t.url, { method: 'GET', signal: AbortSignal.timeout(8000) });
+        r.httpMs = Math.round(performance.now() - s);
+        r.ok = true;
+      } catch {
+        r.error = 'HTTPS request failed';
+      }
+      return r;
+    }),
+  );
+}
+
+// ---------- IPC ----------
+function registerIpc() {
+  handle('auth:status', () => ({ signedIn: !!store.getToken(), remembered: store.isPersisted() }));
+  handle('auth:login', (identifier) => client.login(identifier));
+  handle('auth:resend', () => client.resend());
+  handle('auth:verify', (code, remember) => client.verify(code, remember !== false));
+  handle('auth:logout', () => client.logout());
+
+  handle('eero:request', ({ method, path: p, body, opts } = {}) => client.request(method, p, { body, form: !!opts?.form }));
+  handle('eero:log', () => client.log);
+  handle('eero:clearLog', () => {
+    client.log = [];
+    return true;
+  });
+
+  handle('app:info', () => ({
+    name: app.getName(),
+    version: app.getVersion(),
+    packaged: app.isPackaged,
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    v8: process.versions.v8,
+    platform: process.platform,
+    arch: process.arch,
+    osRelease: os.release(),
+    locale: app.getLocale(),
+    userData: app.getPath('userData'),
+    updaterAvailable: !!autoUpdater,
+    updatesConfigured: UPDATES_CONFIGURED,
+  }));
+  handle('app:getPrefs', () => store.getPrefs());
+  handle('app:setPrefs', (patch) => {
+    const next = store.setPrefs(patch);
+    applyUpdaterPrefs();
+    if (patch && 'startAtLogin' in patch) applyLoginItem();
+    return next;
+  });
+  handle('app:testNotification', () => { notify('Zero+ alerts are on', 'This is how network alerts will look.', 'application'); return true; });
+  handle('app:checkNow', async () => { await monitor.tick(); return true; });
+  // Save / open text files (backups) through the normal Windows dialogs.
+  handle('app:saveFile', async (defaultName, content) => {
+    const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), String(defaultName || 'zeroplus.json')), filters: [{ name: 'Zero+ backup', extensions: ['json'] }] });
+    if (r.canceled || !r.filePath) return { saved: false };
+    fs.writeFileSync(r.filePath, String(content ?? ''), 'utf8');
+    return { saved: true, path: r.filePath };
+  });
+  handle('app:openFile', async () => {
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Zero+ backup', extensions: ['json'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const p = r.filePaths[0];
+    if (fs.statSync(p).size > 20_000_000) throw new Error('That file is too large to be a Zero+ backup.');
+    return { name: path.basename(p), content: fs.readFileSync(p, 'utf8') };
+  });
+  handle('app:openData', () => shell.openPath(app.getPath('userData')));
+  handle('app:openExternal', (url) => {
+    if (typeof url !== 'string' || !/^https:\/\//i.test(url)) throw new Error('Only https links can be opened.');
+    return shell.openExternal(url);
+  });
+  handle('app:relaunch', () => {
+    app.relaunch();
+    app.exit(0);
+  });
+  handle('app:netcheck', () => netcheck());
+  // eero's release notes live on a public CDN; only that host is allowed.
+  handle('app:fetchPublic', async (url) => {
+    if (typeof url !== 'string' || !/^https:\/\/eeroassets\.com\//i.test(url)) throw new Error('Only eero release notes can be fetched.');
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`Release notes unavailable (HTTP ${res.status}).`);
+    return res.json();
+  });
+  handle('app:copy', (text) => {
+    clipboard.writeText(String(text ?? ''));
+    return true;
+  });
+
+  handle('updater:state', () => updaterState);
+  handle('updater:check', async () => {
+    requireUpdater();
+    const r = await autoUpdater.checkForUpdates();
+    return { version: r?.updateInfo?.version ?? null };
+  });
+  handle('updater:download', async () => {
+    requireUpdater();
+    await autoUpdater.downloadUpdate();
+    return true;
+  });
+  handle('updater:install', () => {
+    requireUpdater();
+    setImmediate(() => autoUpdater.quitAndInstall(false, true));
+    return true;
+  });
+}
+
+// ---------- Lifecycle ----------
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => showWindow());
+  app.setAppUserModelId(APP_ID);
+  app.on('before-quit', () => { quitting = true; });
+  app.whenReady().then(() => {
+    // No menu bar in the installed app: it also removes the reload / dev tools shortcuts.
+    if (app.isPackaged) Menu.setApplicationMenu(null);
+    fixShortcutAppId();
+    registerIpc();
+    createWindow();
+    createTray();
+    applyLoginItem();
+    setupUpdater();
+    monitor.start();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+  app.on('window-all-closed', () => {
+    // With keep-in-tray on, the window hides instead of closing, so this only runs when quitting.
+    if (process.platform !== 'darwin' && !store.getPrefs().keepInTray) app.quit();
+  });
+}

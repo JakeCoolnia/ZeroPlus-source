@@ -1,0 +1,70 @@
+name: 🐞 Bug report
+description: Something in Zero+ isn't working right
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping make Zero+ better! Please don't include passwords, email addresses, phone numbers or your public IP address.
+  - type: input
+    id: version
+    attributes:
+      label: Zero+ version
+      description: Shown in Settings → Application.
+      placeholder: "1.0.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows version
+      options:
+        - Windows 11
+        - Windows 10
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: eero
+    attributes:
+      label: eero model(s)
+      description: For example "eero Pro 6E", "eero 6+", "eero Max 7". Shown on the eeros page.
+      placeholder: "eero Pro 6E × 2"
+  - type: dropdown
+    id: plus
+    attributes:
+      label: eero Plus subscription?
+      options:
+        - "Yes"
+        - "No"
+        - Not sure
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Which page were you on, and what did you see?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Devices
+        2. Click a device
+        3. …
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostic report (optional)
+      description: In Zero+, go to Settings → Troubleshooting → Copy diagnostic report and paste it here. It doesn't contain passwords, but check it for anything you'd rather not share.
+      render: json
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots (optional)
+      description: Drag images here. Blur anything personal first.

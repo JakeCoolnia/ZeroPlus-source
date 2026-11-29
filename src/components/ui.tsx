@@ -1,0 +1,290 @@
+import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { AlertTriangle, Check, Copy, Eye, EyeOff, Info, Loader2, X, type LucideIcon } from 'lucide-react';
+import { appApi } from '../lib/api';
+
+export function cx(...c: (string | false | null | undefined)[]) {
+  return c.filter(Boolean).join(' ');
+}
+
+// ---------- Layout ----------
+export function PageHeader({ title, subtitle, actions, badge }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; badge?: ReactNode }) {
+  return (
+    <div className="page-header">
+      <div>
+        <h1>{title}{badge}</h1>
+        {subtitle && <p>{subtitle}</p>}
+      </div>
+      {actions && <div className="page-actions">{actions}</div>}
+    </div>
+  );
+}
+
+export function Card({ title, icon: Icon, actions, children, className, pad = true, subtitle }: {
+  title?: ReactNode; subtitle?: ReactNode; icon?: LucideIcon; actions?: ReactNode; children?: ReactNode; className?: string; pad?: boolean;
+}) {
+  return (
+    <section className={cx('card', className)}>
+      {(title || actions) && (
+        <header className="card-head">
+          <div className="card-title">
+            {Icon && <span className="card-icon"><Icon size={16} /></span>}
+            <div>
+              <h3>{title}</h3>
+              {subtitle && <p>{subtitle}</p>}
+            </div>
+          </div>
+          {actions && <div className="card-actions">{actions}</div>}
+        </header>
+      )}
+      <div className={cx(pad && 'card-body')}>{children}</div>
+    </section>
+  );
+}
+
+export function Stat({ label, value, sub, icon: Icon, tone }: { label: string; value: ReactNode; sub?: ReactNode; icon?: LucideIcon; tone?: string }) {
+  return (
+    <div className="stat">
+      <div className="stat-top">
+        <span>{label}</span>
+        {Icon && <span className={cx('stat-icon', tone && `tone-${tone}`)}><Icon size={15} /></span>}
+      </div>
+      <div className="stat-value">{value}</div>
+      {sub && <div className="stat-sub">{sub}</div>}
+    </div>
+  );
+}
+
+// ---------- Controls ----------
+type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  size?: 'sm' | 'md';
+  icon?: LucideIcon;
+  loading?: boolean;
+};
+export function Button({ variant = 'secondary', size = 'md', icon: Icon, loading, children, className, disabled, ...rest }: BtnProps) {
+  return (
+    <button type="button" className={cx('btn', `btn-${variant}`, size === 'sm' && 'btn-sm', !children && 'btn-icon', className)} disabled={disabled || loading} {...rest}>
+      {loading ? <Loader2 size={size === 'sm' ? 14 : 16} className="spin" /> : Icon && <Icon size={size === 'sm' ? 14 : 16} />}
+      {children && <span>{children}</span>}
+    </button>
+  );
+}
+
+export function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange(v: boolean): void; disabled?: boolean; label?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      className={cx('toggle', checked && 'on')}
+      onClick={() => onChange(!checked)}
+    >
+      <span className="toggle-knob" />
+    </button>
+  );
+}
+
+export function SettingRow({ title, desc, children, badge }: { title: ReactNode; desc?: ReactNode; children?: ReactNode; badge?: ReactNode }) {
+  return (
+    <div className="setting-row">
+      <div className="setting-text">
+        <div className="setting-title">{title}{badge}</div>
+        {desc && <div className="setting-desc">{desc}</div>}
+      </div>
+      <div className="setting-control">{children}</div>
+    </div>
+  );
+}
+
+export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string | null; children: ReactNode }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {error ? <span className="field-error">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
+    </label>
+  );
+}
+
+export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} className={cx('input', props.className)} />;
+}
+
+export function PasswordInput({ value, onChange, placeholder, autoFocus }: { value: string; onChange(v: string): void; placeholder?: string; autoFocus?: boolean }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="input-wrap">
+      <input className="input mono" type={show ? 'text' : 'password'} value={value} placeholder={placeholder} autoFocus={autoFocus}
+        onChange={(e) => onChange(e.target.value)} spellCheck={false} autoComplete="off" />
+      <button type="button" className="input-adorn" onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide password' : 'Show password'}>
+        {show ? <EyeOff size={15} /> : <Eye size={15} />}
+      </button>
+    </div>
+  );
+}
+
+export function Select({ value, onChange, options, className }: { value: string | number; onChange(v: string): void; options: { value: string | number; label: string }[]; className?: string }) {
+  return (
+    <select className={cx('input select', className)} value={value} onChange={(e) => onChange(e.target.value)}>
+      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  );
+}
+
+export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange(v: T): void; options: { value: NoInfer<T>; label: string; count?: number }[] }) {
+  return (
+    <div className="segmented" role="tablist">
+      {options.map((o) => (
+        <button key={o.value} type="button" role="tab" aria-selected={value === o.value} className={cx(value === o.value && 'active')} onClick={() => onChange(o.value)}>
+          {o.label}
+          {o.count != null && <span className="seg-count">{o.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function CopyButton({ text, label }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <Button size="sm" variant="ghost" icon={done ? Check : Copy} onClick={async () => {
+      try { await appApi.copy(text); setDone(true); setTimeout(() => setDone(false), 1500); } catch { /* ignore */ }
+    }}>{label}</Button>
+  );
+}
+
+// ---------- Display ----------
+export function Badge({ tone = 'neutral', children, title }: { tone?: 'neutral' | 'good' | 'warn' | 'bad' | 'accent' | 'beta'; children: ReactNode; title?: string }) {
+  return <span className={cx('badge', `badge-${tone}`)} title={title}>{children}</span>;
+}
+
+export const BetaBadge = () => (
+  <Badge tone="beta" title="Uses an unconfirmed eero endpoint. If a change fails, check Troubleshooting → API log.">Beta</Badge>
+);
+
+export function StatusDot({ tone }: { tone: 'good' | 'warn' | 'bad' | 'off' }) {
+  return <span className={cx('dot', `dot-${tone}`)} />;
+}
+
+export function SignalBars({ bars, max = 4, size = 14 }: { bars: number; max?: number; size?: number }) {
+  const tone = bars >= 3 ? 'good' : bars === 2 ? 'warn' : 'bad';
+  return (
+    <span className={cx('bars', `bars-${tone}`)} style={{ height: size }} aria-label={`${bars} of ${max} bars`}>
+      {Array.from({ length: max }, (_, i) => (
+        <i key={i} className={cx(i < bars && 'lit')} style={{ height: `${((i + 1) / max) * 100}%` }} />
+      ))}
+    </span>
+  );
+}
+
+export function Meter({ value, tone = 'accent' }: { value: number; tone?: string }) {
+  return (
+    <div className="meter"><div className={cx('meter-fill', `tone-${tone}`)} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></div>
+  );
+}
+
+export function Skeleton({ h = 16, w = '100%', r = 8 }: { h?: number; w?: number | string; r?: number }) {
+  return <div className="skeleton" style={{ height: h, width: w, borderRadius: r }} />;
+}
+
+export function Empty({ icon: Icon = Info, title, children, action }: { icon?: LucideIcon; title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="empty">
+      <div className="empty-icon"><Icon size={20} /></div>
+      <div className="empty-title">{title}</div>
+      {children && <div className="empty-body">{children}</div>}
+      {action}
+    </div>
+  );
+}
+
+export function Notice({ tone = 'info', children, title }: { tone?: 'info' | 'warn' | 'bad'; title?: string; children: ReactNode }) {
+  const Icon = tone === 'info' ? Info : AlertTriangle;
+  return (
+    <div className={cx('notice', `notice-${tone}`)}>
+      <Icon size={16} />
+      <div>{title && <strong>{title}</strong>}<div>{children}</div></div>
+    </div>
+  );
+}
+
+export function ErrorState({ error, onRetry }: { error: any; onRetry?: () => void }) {
+  return (
+    <Empty icon={AlertTriangle} title="Couldn’t load this" action={onRetry && <Button size="sm" onClick={onRetry}>Try again</Button>}>
+      {error?.message || 'Unknown error'}
+    </Empty>
+  );
+}
+
+// ---------- Overlays ----------
+export function Modal({ open, title, onClose, children, footer, width = 520 }: {
+  open: boolean; title: ReactNode; onClose(): void; children: ReactNode; footer?: ReactNode; width?: number;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" style={{ width }} role="dialog" aria-modal="true">
+        <header className="modal-head">
+          <h3>{title}</h3>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={16} /></button>
+        </header>
+        <div className="modal-body">{children}</div>
+        {footer && <footer className="modal-foot">{footer}</footer>}
+      </div>
+    </div>
+  );
+}
+
+export function Drawer({ open, title, onClose, children, footer }: { open: boolean; title: ReactNode; onClose(): void; children: ReactNode; footer?: ReactNode }) {
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="overlay overlay-drawer" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <aside className="drawer" role="dialog" aria-modal="true">
+        <header className="modal-head">
+          <h3>{title}</h3>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={16} /></button>
+        </header>
+        <div className="drawer-body">{children}</div>
+        {footer && <footer className="modal-foot">{footer}</footer>}
+      </aside>
+    </div>
+  );
+}
+
+export function SaveBar({ dirty, saving, onSave, onDiscard, message = 'You have unsaved changes', disabled }: {
+  dirty: boolean; saving?: boolean; onSave(): void; onDiscard(): void; message?: string; disabled?: boolean;
+}) {
+  return (
+    <div className={cx('savebar', dirty && 'show')} aria-hidden={!dirty}>
+      <span className="savebar-msg"><span className="pulse" />{message}</span>
+      <div className="savebar-actions">
+        <Button variant="ghost" onClick={onDiscard} disabled={saving}>Discard</Button>
+        <Button variant="primary" onClick={onSave} loading={saving} disabled={disabled}>Save changes</Button>
+      </div>
+    </div>
+  );
+}
+
+export function KV({ items }: { items: [ReactNode, ReactNode][] }) {
+  return (
+    <dl className="kv">
+      {items.map(([k, v], i) => (
+        <div key={i} className="kv-row"><dt>{k}</dt><dd>{v ?? '—'}</dd></div>
+      ))}
+    </dl>
+  );
+}

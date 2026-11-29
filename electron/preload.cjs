@@ -1,0 +1,49 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+
+const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
+
+contextBridge.exposeInMainWorld('meshdeck', {
+  platform: process.platform,
+  auth: {
+    status: () => invoke('auth:status'),
+    login: (identifier) => invoke('auth:login', identifier),
+    resend: () => invoke('auth:resend'),
+    verify: (code, remember) => invoke('auth:verify', code, remember),
+    logout: () => invoke('auth:logout'),
+  },
+  request: (method, path, body, opts) => invoke('eero:request', { method, path, body, opts }),
+  apiLog: () => invoke('eero:log'),
+  clearApiLog: () => invoke('eero:clearLog'),
+  app: {
+    info: () => invoke('app:info'),
+    getPrefs: () => invoke('app:getPrefs'),
+    setPrefs: (patch) => invoke('app:setPrefs', patch),
+    openDataFolder: () => invoke('app:openData'),
+    openExternal: (url) => invoke('app:openExternal', url),
+    relaunch: () => invoke('app:relaunch'),
+    netcheck: () => invoke('app:netcheck'),
+    copy: (text) => invoke('app:copy', text),
+    fetchPublic: (url) => invoke('app:fetchPublic', url),
+    testNotification: () => invoke('app:testNotification'),
+    checkNow: () => invoke('app:checkNow'),
+    saveFile: (name, content) => invoke('app:saveFile', name, content),
+    openFile: () => invoke('app:openFile'),
+    onNavigate: (cb) => {
+      const handler = (_e, page) => cb(page);
+      ipcRenderer.on('app:navigate', handler);
+      return () => ipcRenderer.removeListener('app:navigate', handler);
+    },
+  },
+  updater: {
+    state: () => invoke('updater:state'),
+    check: () => invoke('updater:check'),
+    download: () => invoke('updater:download'),
+    install: () => invoke('updater:install'),
+    onEvent: (cb) => {
+      const handler = (_e, data) => cb(data);
+      ipcRenderer.on('updater:event', handler);
+      return () => ipcRenderer.removeListener('updater:event', handler);
+    },
+  },
+});

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="Zero+ for eero: your eero network, on your desktop">
+  <defs>
+    <radialGradient id="glowBlue" cx="0.18" cy="0.2" r="0.75">
+      <stop offset="0" stop-color="#288cff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#288cff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowGold" cx="0.92" cy="0.95" r="0.55">
+      <stop offset="0" stop-color="#ffd23f" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ffd23f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bolt" x1="0" y1="0.18" x2="0" y2="0.82">
+      <stop offset="0" stop-color="#46aaff"/>
+      <stop offset="1" stop-color="#1469ff"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#46aaff"/>
+      <stop offset="0.7" stop-color="#8ccfff"/>
+      <stop offset="1" stop-color="#ffd23f"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="320" rx="24" fill="#050608"/>
+  <rect width="1280" height="320" rx="24" fill="url(#glowBlue)"/>
+  <rect width="1280" height="320" rx="24" fill="url(#glowGold)"/>
+  <g stroke="#a0b4ff" stroke-opacity="0.12" stroke-width="1.2" fill="none">
+    <path d="M760 70 L900 40 L1060 90 L1190 60 M900 40 L960 160 L1060 90 M960 160 L1110 190 L1190 60 M960 160 L850 230 L1000 280 L1110 190 M850 230 L760 70"/>
+  </g>
+  <g fill="#bed0ff" fill-opacity="0.35">
+    <circle cx="760" cy="70" r="4"/><circle cx="900" cy="40" r="4"/><circle cx="1060" cy="90" r="4"/><circle cx="1190" cy="60" r="4"/>
+    <circle cx="960" cy="160" r="4"/><circle cx="1110" cy="190" r="4"/><circle cx="850" cy="230" r="4"/><circle cx="1000" cy="280" r="4"/>
+  </g>
+  <g transform="translate(72 82)">
+    <rect width="156" height="156" rx="34" fill="#08090c" stroke="#1d2333" stroke-width="2"/>
+    <polygon transform="scale(1.56)" points="55.6,18 30,54.8 47.6,54.8 41.2,82 70,43.6 52.4,43.6 62.8,18" fill="url(#bolt)" stroke="#ffd23f" stroke-width="4.5" stroke-linejoin="round"/>
+  </g>
+  <g font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif">
+    <text x="266" y="152" fill="#f3f5fb" font-size="74" font-weight="800" letter-spacing="-2">Zero+</text>
+    <rect x="490" y="104" width="96" height="34" rx="17" fill="none" stroke="#3a4258" stroke-width="2"/>
+    <text x="538" y="127" fill="#9aa3b8" font-size="17" font-weight="600" text-anchor="middle">for eero</text>
+    <text x="268" y="206" fill="url(#accent)" font-size="34" font-weight="700" letter-spacing="-0.5">Your eero network, on your desktop.</text>
+    <text x="268" y="246" fill="#9aa3b8" font-size="19">Devices · profiles · Wi‑Fi · network map · alerts · troubleshooting</text>
+  </g>
+</svg>

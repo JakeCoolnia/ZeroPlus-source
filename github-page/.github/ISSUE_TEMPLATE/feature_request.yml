@@ -1,0 +1,21 @@
+name: ✨ Feature request
+description: Suggest something new for Zero+
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Zero+ to do?
+      placeholder: "I'd love to be able to…"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help?
+      description: What are you trying to get done? Knowing the problem helps find the best solution.
+  - type: textarea
+    id: eero-app
+    attributes:
+      label: Can the eero app do this?
+      description: If the official eero app already has this feature, say where it is. Zero+ can only do what eero's service allows.

@@ -1,0 +1,360 @@
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { Activity, Ban, Cable, Eye, Pause, Pin, Play, Router, Search, ShieldBan, Smartphone, Wifi } from 'lucide-react';
+import { useAction, useApp, useDevices, useGuard, useProfiles, useUsage24h } from '../state';
+import { eero } from '../lib/api';
+import { band, deviceName, fmtBytes, signalBars, signalDbm, timeAgo } from '../lib/format';
+import { Badge, Button, Card, CopyButton, Drawer, Empty, ErrorState, Field, Input, KV, PageHeader, Segmented, Select, SignalBars, Skeleton, Toggle, cx } from '../components/ui';
+import { DEVICE_TYPES, DeviceIcon } from '../components/DeviceIcon';
+import { invalidate } from '../lib/query';
+
+type Filter = 'all' | 'online' | 'offline' | 'paused' | 'wireless' | 'wired' | 'guest' | 'blocked';
+type Sort = 'name' | 'usage' | 'signal' | 'ip';
+
+const VIEW_KEY = 'meshdeck.devices.view';
+function readView(): { sort: Sort; group: boolean } {
+  try { return { sort: 'name', group: false, ...JSON.parse(localStorage.getItem(VIEW_KEY) || '{}') }; } catch { return { sort: 'name', group: false }; }
+}
+
+const macKey = (d: any) => String(d?.mac ?? '').toLowerCase();
+/** For sorting by signal: wired is the best link, then the strongest Wi‑Fi. */
+const linkScore = (d: any) => (d.wireless === false ? 1 : signalDbm(d) ?? -999);
+const ipNum =(ip?: string) => (ip ? ip.split('.').reduce((a, o) => a * 256 + (Number(o) || 0), 0) : Infinity);
+const BANDS = [
+  { b: '2.4 GHz', color: 'var(--series-2)' },
+  { b: '5 GHz', color: 'var(--series-1)' },
+  { b: '6 GHz', color: 'var(--accent-2)' },
+];
+
+export default function Devices() {
+  const { data: devices, error, refetch } = useDevices();
+  const { byMac } = useUsage24h();
+  const used = (d: any) => { const u = byMac.get(macKey(d)); return u ? u.down + u.up : null; };
+  const { run, busy } = useAction();
+  const { nid, toast } = useApp();
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<Filter>('online');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [view, setViewState] = useState(readView);
+  const setView = (patch: Partial<typeof view>) => setViewState((v) => {
+    const next = { ...v, ...patch };
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
+    return next;
+  });
+
+  // Live speeds: eero reports fresh per-device rates for a few seconds after a burst request.
+  const [liveAt, setLiveAt] = useState<number | null>(null);
+  const [liveRates, setLiveRates] = useState<Map<string, { down: number; up: number }>>(new Map());
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveWait, setLiveWait] = useState<number | null>(null);
+  const live = liveAt != null && Date.now() - liveAt < 5 * 60_000 && liveRates.size > 0;
+  const refreshLive = async () => {
+    setLiveBusy(true);
+    try {
+      const rates = await eero.liveRates(nid!, setLiveWait);
+      setLiveRates(rates);
+      setLiveAt(Date.now());
+      toast(rates.size ? `Live speeds from ${rates.size} active device${rates.size === 1 ? '' : 's'}.` : 'eero didn’t report any live speeds. Your devices may be idle right now.', rates.size ? 'good' : 'info');
+      invalidate(`net:${nid}`);
+    } catch (e: any) {
+      toast(e?.message || 'eero didn’t return live speeds.', 'bad');
+    } finally {
+      setLiveBusy(false);
+      setLiveWait(null);
+    }
+  };
+  const liveOf = (d: any) => liveRates.get(macKey(d));
+  const fmtMbps = (v: any) => (typeof v === 'number' ? (v >= 10 ? v.toFixed(0) : v.toFixed(1)) : '0');
+
+  const counts = useMemo(() => {
+    const d = devices ?? [];
+    const on = d.filter((x) => x.connected);
+    const wifi = on.filter((x) => x.wireless !== false);
+    return {
+      all: d.length,
+      online: on.length,
+      offline: d.length - on.length,
+      paused: d.filter((x) => x.paused).length,
+      wireless: wifi.length,
+      wired: on.length - wifi.length,
+      guest: d.filter((x) => x.is_guest).length,
+      blocked: d.filter((x) => x.blacklisted).length,
+      bands: BANDS.map((x) => ({ ...x, n: wifi.filter((w) => band(w) === x.b).length })),
+    };
+  }, [devices]);
+
+  const rows = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    const filtered = (devices ?? []).filter((d) => {
+      switch (filter) {
+        case 'online': return d.connected;
+        case 'offline': return !d.connected;
+        case 'paused': return d.paused;
+        case 'wireless': return d.connected && d.wireless !== false;
+        case 'wired': return d.connected && d.wireless === false;
+        case 'guest': return d.is_guest;
+        case 'blocked': return d.blacklisted;
+        default: return true;
+      }
+    }).filter((d) => !t || [deviceName(d), d.hostname, d.manufacturer, d.ip, d.mac, d.source?.location, d.profile?.name].some((v) => String(v ?? '').toLowerCase().includes(t)));
+    const byName = (a: any, b: any) => deviceName(a).localeCompare(deviceName(b));
+    const cmp: Record<Sort, (a: any, b: any) => number> = {
+      name: byName,
+      usage: (a, b) => (used(b) ?? -1) - (used(a) ?? -1) || byName(a, b),
+      // Wired first (best link), then strongest Wi‑Fi signal.
+      signal: (a, b) => linkScore(b) - linkScore(a) || byName(a, b),
+      ip: (a, b) => ipNum(a.ip) - ipNum(b.ip) || byName(a, b),
+    };
+    return filtered.sort((a, b) => Number(b.connected) - Number(a.connected) || cmp[view.sort](a, b));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [devices, q, filter, view.sort, byMac]);
+
+  const groups = useMemo(() => {
+    if (!view.group) return [{ key: 'all', label: '', items: rows }];
+    const m = new Map<string, any[]>();
+    for (const d of rows) {
+      const k = d.connected ? d.source?.location ?? 'Unknown eero' : 'Offline';
+      if (!m.has(k)) m.set(k, []);
+      m.get(k)!.push(d);
+    }
+    return [...m.entries()].sort(([a], [b]) => Number(a === 'Offline') - Number(b === 'Offline') || a.localeCompare(b)).map(([key, items]) => ({ key, label: key, items }));
+  }, [rows, view.group]);
+
+  const maxUsed = useMemo(() => Math.max(1, ...rows.map((d) => used(d) ?? 0)), [rows, byMac]); // eslint-disable-line react-hooks/exhaustive-deps
+  const current = devices?.find((d) => d.mac === selected) ?? null;
+  const cols = live ? 6 : 5;
+
+  return (
+    <div className="page">
+      <PageHeader title="Devices" subtitle={devices ? `${counts.online} online · ${counts.all} known` : 'Everything on your network'}
+        actions={<Button icon={Activity} loading={liveBusy} variant={live ? 'primary' : 'secondary'} onClick={refreshLive}
+          title="Asks eero for fresh per-device speeds (takes about 12 seconds, at most once a minute)">
+          {liveBusy ? (liveWait ? `eero reports in ${liveWait}s…` : 'Measuring…') : live ? 'Refresh live speeds' : 'Live speeds'}
+        </Button>} />
+
+      <div className="grid g-4">
+        <DvTile icon={Smartphone} tone="accent" label="Online" value={devices ? counts.online : '—'} sub={devices ? `of ${counts.all} known` : ' '} active={filter === 'online'} onClick={() => setFilter('online')} />
+        <DvTile icon={Wifi} label="On Wi‑Fi" value={devices ? counts.wireless : '—'} active={filter === 'wireless'} onClick={() => setFilter('wireless')}
+          sub={devices && counts.wireless ? (
+            <span className="dv-bands">
+              <span className="dv-bandbar">{counts.bands.filter((x) => x.n).map((x) => <i key={x.b} style={{ flex: x.n, background: x.color }} title={`${x.b}: ${x.n}`} />)}</span>
+              {counts.bands.filter((x) => x.n).map((x) => <span key={x.b}><i style={{ background: x.color }} />{x.b.replace(' GHz', '')} · {x.n}</span>)}
+            </span>
+          ) : 'No wireless devices'} />
+        <DvTile icon={Cable} label="Wired" value={devices ? counts.wired : '—'} sub="Ethernet to an eero" active={filter === 'wired'} onClick={() => setFilter('wired')} />
+        <DvTile icon={counts.blocked ? ShieldBan : Pause} tone={counts.paused || counts.blocked ? 'warn' : undefined} label={counts.blocked ? 'Paused · blocked' : 'Paused'}
+          value={devices ? (counts.blocked ? <>{counts.paused}<small>· {counts.blocked}</small></> : counts.paused) : '—'}
+          sub={counts.paused ? 'Internet paused' : 'Nothing paused'} active={filter === 'paused' || filter === 'blocked'}
+          onClick={() => setFilter(counts.paused || !counts.blocked ? 'paused' : 'blocked')} />
+      </div>
+
+      <Card pad={false} className="mt-16">
+        <div className="toolbar dv-toolbar">
+          <div className="search" style={{ flex: '1 1 220px', maxWidth: 320 }}>
+            <Search size={15} />
+            <Input placeholder="Search name, IP, MAC, maker…" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          <Segmented<Filter> value={filter} onChange={setFilter} options={[
+            { value: 'online', label: 'Online', count: counts.online },
+            { value: 'all', label: 'All', count: counts.all },
+            { value: 'offline', label: 'Offline', count: counts.offline },
+            ...(counts.guest ? [{ value: 'guest' as Filter, label: 'Guest', count: counts.guest }] : []),
+            ...(counts.blocked ? [{ value: 'blocked' as Filter, label: 'Blocked', count: counts.blocked }] : []),
+          ]} />
+          <span style={{ flex: 1 }} />
+          <label className="dv-sort">
+            <span>Sort</span>
+            <Select value={view.sort} onChange={(v) => setView({ sort: v as Sort })} options={[
+              { value: 'name', label: 'Name' }, { value: 'usage', label: 'Data used' }, { value: 'signal', label: 'Signal' }, { value: 'ip', label: 'IP address' },
+            ]} />
+          </label>
+          <Button size="sm" variant={view.group ? 'primary' : 'secondary'} icon={Router} onClick={() => setView({ group: !view.group })} title="Group devices by the eero they’re connected to">By eero</Button>
+        </div>
+        {error && !devices ? <ErrorState error={error} onRetry={refetch} /> : !devices ? (
+          <div style={{ padding: 16, display: 'grid', gap: 10 }}>{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={40} />)}</div>
+        ) : rows.length === 0 ? <Empty icon={Smartphone} title="No devices match">Try a different filter or search.</Empty> : (
+          <div className="table-wrap">
+            <table className="table dv-table">
+              <thead>
+                <tr>
+                  <th>Device</th><th>Connection</th><th className="col-opt">IP address</th>
+                  {live && <th className="num">Live ↓ / ↑ Mbps</th>}
+                  <th className="dv-usage-h">Data (24h)</th><th className="actions"><span className="sr-only">Internet</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((g) => (
+                  <Fragment key={g.key}>
+                    {view.group && (
+                      <tr className="dv-group"><td colSpan={cols}>
+                        <span className="row" style={{ gap: 8 }}>{g.key === 'Offline' ? <Eye size={13} /> : <Router size={13} />}<b>{g.label}</b><span className="muted">{g.items.length} device{g.items.length === 1 ? '' : 's'}</span></span>
+                      </td></tr>
+                    )}
+                    {g.items.map((d) => {
+                      const u = used(d);
+                      return (
+                        <tr key={d.mac} className={cx('clickable', !d.connected && 'dv-off')} onClick={() => setSelected(d.mac)}>
+                          <td>
+                            <div className="cell-main">
+                              <DeviceIcon d={d} />
+                              <div style={{ minWidth: 0 }}>
+                                <div className="t">{deviceName(d)}</div>
+                                <div className="s dv-sub">
+                                  <span className="ellipsis">{d.manufacturer ?? 'Unknown maker'}</span>
+                                  {d.profile?.name && <span className="dv-chip">{d.profile.name}</span>}
+                                  {d.is_guest && <span className="dv-chip accent">Guest</span>}
+                                  {d.paused && <span className="dv-chip warn">Paused</span>}
+                                  {d.blacklisted && <span className="dv-chip bad">Blocked</span>}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            {!d.connected ? <span className="muted dv-conn-s">Seen {timeAgo(d.last_active)}</span> : (
+                              <div className="dv-conn">
+                                {d.wireless === false ? <span className="dv-link wired" title="Wired"><Cable size={14} /></span> : <SignalBars bars={signalBars(d)} />}
+                                <div style={{ minWidth: 0 }}>
+                                  <div className="ellipsis">{view.group ? (d.wireless === false ? 'Wired' : band(d) ?? 'Wi‑Fi') : d.source?.location ?? '—'}</div>
+                                  <div className="dv-conn-s">{d.wireless === false ? (view.group ? 'Ethernet' : 'Wired') : [view.group ? null : band(d), signalDbm(d) != null ? `${signalDbm(d)} dBm` : null].filter(Boolean).join(' · ') || 'Wi‑Fi'}</div>
+                                </div>
+                              </div>
+                            )}
+                          </td>
+                          <td className="col-opt mono dv-ip">{d.ip ?? '—'}</td>
+                          {live && <td className="num mono">{liveOf(d) ? `${fmtMbps(liveOf(d)!.down)} / ${fmtMbps(liveOf(d)!.up)}` : d.connected ? '0 / 0' : '—'}</td>}
+                          <td className="dv-usage">
+                            {u != null ? (
+                              <>
+                                <span className="mono">{fmtBytes(u)}</span>
+                                <span className="dv-ubar"><i style={{ width: `${Math.max(2, (u / maxUsed) * 100)}%` }} /></span>
+                              </>
+                            ) : <span className="muted">—</span>}
+                          </td>
+                          <td className="actions" onClick={(e) => e.stopPropagation()}>
+                            {d.blacklisted ? null : d.paused ? (
+                              <Button size="sm" variant="primary" icon={Play} loading={busy === `pause:${d.mac}`}
+                                onClick={() => run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: false }), `${deviceName(d)} resumed.`)}>Resume</Button>
+                            ) : (
+                              <Button size="sm" variant="ghost" icon={Pause} className="dv-pause" loading={busy === `pause:${d.mac}`} title={`Pause internet for ${deviceName(d)}`} aria-label={`Pause internet for ${deviceName(d)}`}
+                                onClick={() => run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: true }), `${deviceName(d)} paused.`)} />
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      <DeviceDrawer device={current} onClose={() => setSelected(null)} />
+    </div>
+  );
+}
+
+function DvTile({ icon: Icon, label, value, sub, tone, active, onClick }: { icon: any; label: string; value: ReactNode; sub?: ReactNode; tone?: string; active?: boolean; onClick(): void }) {
+  return (
+    <button type="button" className={cx('stat ov-tile ov-link', active && 'dv-active')} onClick={onClick} aria-pressed={active}>
+      <div className="stat-top">
+        <span>{label}</span>
+        <span className={cx('stat-icon', tone && `tone-${tone}`)}><Icon size={15} /></span>
+      </div>
+      <div className="stat-value">{value}</div>
+      <div className="stat-sub">{sub}</div>
+    </button>
+  );
+}
+
+function DeviceDrawer({ device: d, onClose }: { device: any; onClose(): void }) {
+  const { nid, go, prefs, updatePrefs } = useApp();
+  const watching = !!d && prefs.watched.some((w) => w.mac === d.mac);
+  const { byMac } = useUsage24h();
+  const u = d ? byMac.get(macKey(d)) : undefined;
+  const { data: profiles } = useProfiles();
+  const { run, busy } = useAction();
+  const guard = useGuard();
+  const [name, setName] = useState<string | null>(null);
+  const nick = name ?? d?.nickname ?? '';
+  const close = () => { setName(null); onClose(); };
+  const status = d?.blacklisted ? ['bad', 'Blocked'] : d?.paused ? ['warn', 'Paused'] : d?.connected ? ['good', 'Online'] : [undefined, 'Offline'];
+  const dbm = d ? signalDbm(d) : null;
+
+  return (
+    <Drawer open={!!d} title="Device" onClose={close}>
+      {d && (
+        <>
+          <div className="dv-hero">
+            <span className="dv-hero-ico"><DeviceIcon d={d} size={22} /></span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h3 className="ellipsis">{deviceName(d)}</h3>
+              <div className="muted ellipsis" style={{ fontSize: 12.5 }}>{d.manufacturer ?? 'Unknown maker'}{d.hostname && d.hostname !== deviceName(d) ? ` · ${d.hostname}` : ''}</div>
+            </div>
+            <Badge tone={status[0] as any}>{status[1]}</Badge>
+          </div>
+
+          <div className="dv-facts">
+            <div className="ov-fact"><span>Connected to</span><b className="ellipsis">{d.connected ? d.source?.location ?? 'eero' : `Seen ${timeAgo(d.last_active)}`}</b></div>
+            <div className="ov-fact"><span>{d.wireless === false ? 'Link' : 'Signal'}</span>
+              <b className="row" style={{ gap: 6 }}>{d.wireless === false ? <><Cable size={13} />Wired</> : d.connected ? <><SignalBars bars={signalBars(d)} size={12} />{dbm != null ? `${dbm} dBm` : band(d) ?? 'Wi‑Fi'}</> : '—'}</b>
+            </div>
+            <div className="ov-fact"><span>Data (24h)</span><b className="mono">{u ? fmtBytes(u.down + u.up) : '—'}</b></div>
+          </div>
+
+          <div className="dv-actions">
+            <Button icon={d.paused ? Play : Pause} variant={d.paused ? 'primary' : 'secondary'} loading={busy === 'pause'} disabled={d.blacklisted}
+              onClick={() => run('pause', () => eero.updateDevice(nid!, d, { paused: !d.paused }), d.paused ? 'Internet resumed.' : 'Internet paused.')}>
+              {d.paused ? 'Resume internet' : 'Pause internet'}
+            </Button>
+            <Button icon={Ban} variant="danger" loading={busy === 'block'} onClick={async () => {
+              if (d.blacklisted) return run('block', () => eero.unblockDevice(nid!, d), 'Device unblocked.');
+              if (await guard({ title: `Block ${deviceName(d)}?`, body: 'This device will be kicked off and can’t rejoin your network until you unblock it.', confirmLabel: 'Block device', danger: true }))
+                run('block', () => eero.blockDevice(nid!, d), 'Device blocked.');
+            }}>{d.blacklisted ? 'Unblock' : 'Block device'}</Button>
+            <Button icon={Pin} variant="ghost" onClick={() => { close(); go('reservations'); }}>Reserve an IP for this device</Button>
+          </div>
+
+          <h4 className="dv-section">Settings</h4>
+          <Field label="Nickname" hint="Shown everywhere in Zero+ and the eero app.">
+            <div className="row">
+              <Input value={nick} placeholder={d.hostname ?? 'Name this device'} onChange={(e) => setName(e.target.value)} />
+              <Button variant="primary" disabled={nick === (d.nickname ?? '') || !nick.trim()} loading={busy === 'nick'}
+                onClick={async () => { if (await run('nick', () => eero.updateDevice(nid!, d, { nickname: nick.trim() }), 'Device renamed.')) setName(null); }}>Save</Button>
+            </div>
+          </Field>
+          <div className="grid g-2" style={{ gap: 10, marginTop: 14 }}>
+            <Field label="Device type">
+              <Select value={d.device_type ?? 'generic'} onChange={(v) => run('type', () => eero.updateDevice(nid!, d, { device_type: v }), 'Device type updated.')}
+                options={DEVICE_TYPES.some((t) => t.value === (d.device_type ?? 'generic')) ? DEVICE_TYPES : [...DEVICE_TYPES, { value: d.device_type, label: d.device_type }]} />
+            </Field>
+            <Field label="Profile">
+              <Select value={d.profile?.url ?? ''} onChange={(v) => run('profile', () => eero.setDeviceProfile(nid!, d, v || null), 'Profile updated.')}
+                options={[{ value: '', label: 'No profile' }, ...(profiles ?? []).map((p) => ({ value: p.url, label: p.name }))]} />
+            </Field>
+          </div>
+          <div className="watch-row">
+            <div>
+              <div style={{ fontWeight: 580 }}>Watch this device</div>
+              <div className="muted" style={{ fontSize: 12.5 }}>Desktop alert when it arrives home or leaves, and shown under “Who’s home” on the Overview.</div>
+            </div>
+            <Toggle checked={watching} label="Watch this device" onChange={(v) => updatePrefs({
+              watched: v ? [...prefs.watched.filter((w) => w.mac !== d.mac), { mac: d.mac, name: deviceName(d) }] : prefs.watched.filter((w) => w.mac !== d.mac),
+            })} />
+          </div>
+
+          <h4 className="dv-section">Details</h4>
+          <KV items={[
+            ['IP address', d.ip ? <span className="row" style={{ justifyContent: 'flex-end' }}><span className="mono">{d.ip}</span><CopyButton text={d.ip} /></span> : '—'],
+            ['MAC address', <span className="row" style={{ justifyContent: 'flex-end' }}><span className="mono">{d.mac}</span><CopyButton text={d.mac} /></span>],
+            ['Hostname', <span className="mono">{d.hostname ?? '—'}</span>],
+            ['Connection', d.wireless === false ? <span className="row"><Cable size={13} />Wired</span> : <span className="row"><Wifi size={13} />{band(d) ?? 'Wi‑Fi'}</span>],
+            ['Link rate', d.connectivity?.rx_bitrate ?? '—'],
+            ['Data (24h)', u ? `↓ ${fmtBytes(u.down)} · ↑ ${fmtBytes(u.up)}` : '—'],
+            ['Network', d.is_guest ? 'Guest' : 'Main'],
+            ['First seen', timeAgo(d.first_active)],
+          ]} />
+        </>
+      )}
+    </Drawer>
+  );
+}
