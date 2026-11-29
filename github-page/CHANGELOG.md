@@ -2,6 +2,12 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.0.3] - 2026-11-29
+
+### Changed
+- 📜 Zero+ is now free software under the GNU GPL v3.0 or later, with its full source code at [JakeCoolnia/ZeroPlus-source](https://github.com/JakeCoolnia/ZeroPlus-source).
+- 🖥️ Settings → Application shows the licence and a project link, and the installed app includes `LICENSE.txt`.
+
 ## [1.0.2] - 2026-11-29
 
 ### Changed
@@ -36,6 +42,7 @@ First public release. 🎉
 - 🔄 **Automatic updates** from GitHub Releases.
 - 🧪 **Demo mode** to try everything without an eero account.
 
+[1.0.3]: https://github.com/JakeCoolnia/ZeroPlus/releases/tag/v1.0.3
 [1.0.2]: https://github.com/JakeCoolnia/ZeroPlus/releases/tag/v1.0.2
 [1.0.1]: https://github.com/JakeCoolnia/ZeroPlus/releases/tag/v1.0.1
 [1.0.0]: https://github.com/JakeCoolnia/ZeroPlus/releases/tag/v1.0.0

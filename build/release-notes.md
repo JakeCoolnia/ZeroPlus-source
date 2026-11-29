@@ -1,10 +1,9 @@
-## Polish
+## Zero+ is now open source 🎉
 
-- 🎨 **Brand-blue look:** buttons, highlights and charts now use the electric blue from the Zero+ bolt.
-- 💿 **Branded installer:** the setup and uninstall wizards now show the Zero+ logo and icon.
-- 🏷️ **Publisher details:** the program and installer now list JakeCoolnia as the publisher, with a copyright notice and a link to this page.
-- 🧭 The developer copy of Zero+ no longer interferes with the installed app's Start menu shortcut.
+- 📜 **Licensed under the GNU GPL v3.0 (or later).** Zero+ is free software: you can use, study, share and change it.
+- 🧑‍💻 **Full source code** is public at [JakeCoolnia/ZeroPlus-source](https://github.com/JakeCoolnia/ZeroPlus-source), so anyone can check exactly what Zero+ does with their eero sign-in.
+- 🖥️ **Settings → Application** now shows the licence and a link to the project, and the installed app includes `LICENSE.txt`.
 
-Zero+ updates itself: if you already have it, this version downloads in the background and installs the next time Zero+ restarts. New here? Download **ZeroPlus-Setup-1.0.2.exe** below.
+Zero+ updates itself: if you already have it, this version downloads in the background and installs the next time Zero+ restarts. New here? Download **ZeroPlus-Setup-1.0.3.exe** below.
 
-> Zero+ is an unofficial app and isn't made, endorsed or supported by eero or Amazon.
+> Zero+ is an unofficial app and isn't made, endorsed or supported by eero or Amazon. It comes with no warranty.
