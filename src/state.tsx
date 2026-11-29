@@ -10,7 +10,7 @@ export interface ConfirmOptions { title: string; body?: ReactNode; confirmLabel?
 
 const DEFAULT_PREFS: Prefs = {
   autoCheckUpdates: true, autoDownloadUpdates: true, updateChannel: 'stable', refreshInterval: 60,
-  accent: 'blue', theme: 'dark', accentCustom: '', confirmDangerous: true, lastNetworkId: null, planDown: 0, planUp: 0, planName: '',
+  accent: 'blue', theme: 'dark', accentCustom: '', lastSeenVersion: '', confirmDangerous: true, lastNetworkId: null, planDown: 0, planUp: 0, planName: '',
   keepInTray: true, startAtLogin: false, alertsEnabled: true, alertInternet: true, alertEeroOffline: true, alertNewDevice: true,
   alertPresence: true, alertDataCap: true, watched: [], capGB: 0, capResetDay: 1,
 };

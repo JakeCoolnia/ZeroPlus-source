@@ -433,6 +433,10 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     // No menu bar in the installed app: it also removes the reload / dev tools shortcuts.
     if (app.isPackaged) Menu.setApplicationMenu(null);
+    // A brand-new install (never signed in, no "What's new" seen yet) starts on the current
+    // version, so the update catalog only appears after a real update. Existing users who
+    // update from a version without this setting still get it once.
+    if (!store.getPrefs().lastSeenVersion && !store.getToken()) store.setPrefs({ lastSeenVersion: app.getVersion() });
     fixShortcutAppId();
     registerIpc();
     createWindow();

@@ -17,6 +17,7 @@ const DEFAULT_PREFS = {
   accent: 'blue',
   theme: 'dark', // 'dark' | 'light' | 'oled' | 'system'
   accentCustom: '', // #hex when accent is 'custom'
+  lastSeenVersion: '', // version whose "What's new" was last shown
   confirmDangerous: true,
   lastNetworkId: null,
   planDown: 0,

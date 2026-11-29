@@ -27,6 +27,7 @@ import Account, { ALERT_LABELS, alertKeys } from './pages/settings/Account';
 import Backup from './pages/settings/Backup';
 import NetworkMap from './pages/NetworkMap';
 import { BrandMark } from './components/BrandMark';
+import { WhatsNewOnLaunch } from './components/WhatsNew';
 
 export const NAV = [
   {
@@ -100,6 +101,7 @@ function Shell() {
           <Page key={current.id} />
         </div>
       </main>
+      <WhatsNewOnLaunch />
     </div>
   );
 }

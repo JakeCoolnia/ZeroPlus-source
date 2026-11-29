@@ -68,6 +68,8 @@ export interface Prefs {
   theme: 'dark' | 'light' | 'oled' | 'system';
   /** Custom accent (#hex), used when accent is 'custom'. */
   accentCustom: string;
+  /** The version whose "What's new" was last shown ('' = never). */
+  lastSeenVersion: string;
   /** Internet plan you pay for (Mbps), stored on this PC only. 0 = not set. */
   planDown: number; planUp: number; planName: string;
   keepInTray: boolean; startAtLogin: boolean;

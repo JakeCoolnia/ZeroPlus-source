@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { BrandMark } from '../../components/BrandMark';
-import { Bell, CircleCheck, Cpu, Download, FolderOpen, LogOut, Palette, Pipette, RefreshCw, Rocket, RotateCcw, Settings2, UserRound } from 'lucide-react';
+import { Bell, CircleCheck, Cpu, Download, FolderOpen, LogOut, Palette, Pipette, RefreshCw, Rocket, RotateCcw, Settings2, Sparkles, UserRound } from 'lucide-react';
 import { useApp } from '../../state';
 import { appApi, bridge, isDesktop, unwrap, type AppInfo, type Prefs, type UpdaterState } from '../../lib/api';
 import { fmtBytes, timeAgo } from '../../lib/format';
 import { ACCENT_PRESETS, applyTheme, isHex } from '../../lib/theme';
+import { RELEASES } from '../../lib/releases';
+import { WhatsNewDialog } from '../../components/WhatsNew';
 import { Badge, Button, Card, KV, Meter, Notice, PageHeader, Segmented, Select, SettingRow, Toggle, cx } from '../../components/ui';
 
 export default function Application() {
@@ -18,6 +20,7 @@ export default function Application() {
     saveTimer.current = setTimeout(() => updatePrefs({ accent: 'custom', accentCustom: hex }), 350);
   };
   const [info, setInfo] = useState<AppInfo | null>(null);
+  const [showNews, setShowNews] = useState(false);
   const [upd, setUpd] = useState<UpdaterState>({ status: 'idle' });
   const [checking, setChecking] = useState(false);
 
@@ -65,7 +68,11 @@ export default function Application() {
           </h2>
           <p>A desktop control center for eero networks · {info?.platform === 'win32' ? 'Windows' : info?.platform} {info?.arch}</p>
         </div>
-        <Button variant="primary" icon={RefreshCw} loading={checking || upd.status === 'checking'} disabled={!isDesktop} onClick={check}>Check for updates</Button>
+        <div className="row" style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <Button icon={Sparkles} onClick={() => setShowNews(true)}>What’s new</Button>
+          <Button variant="primary" icon={RefreshCw} loading={checking || upd.status === 'checking'} disabled={!isDesktop} onClick={check}>Check for updates</Button>
+        </div>
+        {showNews && <WhatsNewDialog mode="history" version={info?.version ?? RELEASES[0].version} releases={RELEASES} onClose={() => setShowNews(false)} />}
       </section>
 
       <div className="grid g-main">
