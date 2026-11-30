@@ -179,6 +179,25 @@ export const deviceKey = (d: any) => d?.mac || idFromUrl(d?.url);
 
 const N = (nid: string) => `/2.2/networks/${nid}`;
 
+/**
+ * Try each way of making a change in turn, moving on only when eero says that address doesn't
+ * exist (404/405). eero's API has several equivalent forms (Mesh UI, the eero apps and the
+ * community reference don't all use the same one), so a change keeps working whichever form
+ * this network answers to. Any other error (permission, bad value…) is reported straight away.
+ */
+async function firstThatWorks<T>(attempts: (() => Promise<T>)[]): Promise<T> {
+  let last: unknown;
+  for (const attempt of attempts) {
+    try { return await attempt(); } catch (e) {
+      if (!(e instanceof ApiError) || (e.status !== 404 && e.status !== 405)) throw e;
+      last = e;
+    }
+  }
+  throw last;
+}
+/** The device's own address (as eero sends it), when it has one. */
+const deviceUrl = (d: any) => (typeof d?.url === 'string' && /^\/2\.\d\/networks\/\d+\/devices\/[^/]+$/.test(d.url) ? d.url : null);
+
 // eero always has a built-in "Unassigned" profile (default: true) that holds every
 // device not in a real profile. It is not a profile the user made, so hide it.
 const defaultProfiles = new Map<string, Set<string>>();
@@ -316,8 +335,14 @@ export const eero = {
   addPowerSchedule: (nid: string, s: ScheduleInput) => request('POST', `${N(nid)}/power_saving/schedules`, scheduleBody(s)),
   deletePowerSchedule: (nid: string, s: any) => request('DELETE', s.url ?? `${N(nid)}/power_saving/schedules/${s.id}`),
   setSimpleSetup: (nid: string, on: boolean) => request('PUT', `${N(nid)}/auto_setup_mode`, { mode: on ? 'ZTS' : 'DEFAULT' }),
-  setThread: (nid: string, enabled: boolean) => request('PUT', `${N(nid)}/thread/enable`, { enabled }),
-  setThreadCredentialSync: (nid: string, on: boolean) => request('PUT', `${N(nid)}/thread`, { enable_credential_syncing: on }),
+  /** Thread on/off: PUT {net}/thread with thread_enable (eero's own form; the older /thread/enable is the fallback). */
+  setThread: (nid: string, enabled: boolean, credentialSync?: boolean) => firstThatWorks([
+    () => request('PUT', `${N(nid)}/thread`, { thread_enable: enabled, ...(credentialSync === undefined ? {} : { enable_credential_syncing: credentialSync }) }),
+    () => request('PUT', `${N(nid)}/thread/enable`, { enabled }),
+  ]),
+  /** Credential sharing: eero's own form also sends the current Thread on/off state. */
+  setThreadCredentialSync: (nid: string, on: boolean, threadEnabled?: boolean) =>
+    request('PUT', `${N(nid)}/thread`, { enable_credential_syncing: on, ...(threadEnabled === undefined ? {} : { thread_enable: threadEnabled }) }),
   resetThread: (nid: string) => request('POST', `${N(nid)}/thread`),
   setBuiltIn: (nid: string, enabled: boolean) => request('PUT', `${N(nid)}/proxied_nodes`, { enabled }),
   setDdns: (nid: string, enabled: boolean) => request('PUT', `${N(nid)}/ddns/${enabled ? 'enable' : 'disable'}`),
@@ -327,7 +352,11 @@ export const eero = {
   // ---- reservations & ports ----
   addReservation: (nid: string, r: { ip: string; mac: string; description: string }) => request('POST', `${N(nid)}/reservations`, r),
   deleteReservation: (nid: string, r: any) => request('DELETE', r.url || `${N(nid)}/reservations/${idFromUrl(r.url)}`),
-  addForward: (nid: string, f: Record<string, unknown>) => request('POST', `${N(nid)}/forwards`, f),
+  // eero advertises /2.3/…/forwards for this network; /2.2 is what Zero+ has always used.
+  addForward: (nid: string, f: Record<string, unknown>) => firstThatWorks([
+    () => request('POST', `${N(nid)}/forwards`, f),
+    () => request('POST', `/2.3/networks/${nid}/forwards`, f),
+  ]),
   /** Like Mesh UI: always send the forward's full body (eero may replace the row with what it gets). */
   updateForward: (nid: string, f: any, patch: Record<string, unknown>) => request('PUT', f.url || `${N(nid)}/forwards/${idFromUrl(f.url)}`, {
     ip: f.ip, gateway_port: String(f.gateway_port), client_port: String(f.client_port), protocol: f.protocol, description: f.description, enabled: f.enabled !== false,
@@ -359,8 +388,10 @@ export const eero = {
   portAction: (e: any, port: number, action: string) => request('POST', `${e.url}/ports/${port}/action`, { action }),
 
   // ---- devices (/2.3 — /2.2 answers 200 and ignores the change) ----
-  updateDevice: (nid: string, d: any, patch: Record<string, unknown>) =>
-    request('PUT', `/2.3/networks/${nid}/devices/${deviceKey(d)}`, patch),
+  updateDevice: (nid: string, d: any, patch: Record<string, unknown>) => firstThatWorks([
+    () => request('PUT', `/2.3/networks/${nid}/devices/${deviceKey(d)}`, patch),
+    ...(deviceUrl(d) ? [() => request('PUT', deviceUrl(d)!, patch)] : []),
+  ]),
   /**
    * Move a device into a profile, or out of its profile ("No profile").
    * Verified live: moving in works with PUT device { profile: { url } }. Moving out must
@@ -369,7 +400,10 @@ export const eero = {
    * the default profile's members (400).
    */
   setDeviceProfile: async (nid: string, d: any, profileUrl: string | null) => {
-    if (profileUrl) return request('PUT', `/2.3/networks/${nid}/devices/${deviceKey(d)}`, { profile: { url: profileUrl } });
+    if (profileUrl) return firstThatWorks([
+      () => request('PUT', `/2.3/networks/${nid}/devices/${deviceKey(d)}`, { profile: { url: profileUrl } }),
+      ...(deviceUrl(d) ? [() => request('PUT', deviceUrl(d)!, { profile: { url: profileUrl } })] : []),
+    ]);
     const all = await rawProfiles(nid);
     const current = all.find((p) => !p.default && (p.url === d.profile?.url || (p.devices ?? []).some((x: any) => x.mac === d.mac || x.url === d.url)));
     if (!current) return null; // already unassigned
@@ -403,7 +437,11 @@ export const eero = {
   },
   blockDevice: (nid: string, d: any) => request('POST', `${N(nid)}/blacklist`, { mac: d.mac }, { form: true }),
   // Mesh UI addresses the blocked device by its MAC without separators.
-  unblockDevice: (nid: string, d: any) => request('DELETE', `${N(nid)}/blacklist/${String(d.mac).replace(/[:-]/g, '').toLowerCase()}`),
+  // Mesh UI sends the MAC without separators; eero's apps send it exactly as listed (aa:bb:…).
+  unblockDevice: (nid: string, d: any) => firstThatWorks([
+    () => request('DELETE', `${N(nid)}/blacklist/${String(d.mac).replace(/[:-]/g, '').toLowerCase()}`),
+    () => request('DELETE', `${N(nid)}/blacklist/${encodeURIComponent(String(d.mac))}`),
+  ]),
 
   // ---- profiles ----
   createProfile: (nid: string, name: string, deviceUrls: string[]) =>

@@ -1,0 +1,63 @@
+// Opens the Amazon and eero-website sign-in windows on the sign-in page (:9334) and checks them:
+// the real page loads, other sites are blocked, closing the window cancels quietly. Types nothing.
+// Usage: node signin-windows.mjs <screenshotsDir>
+import { writeFileSync, mkdirSync } from 'node:fs';
+const OUT = process.argv[2];
+mkdirSync(OUT, { recursive: true });
+const targets = async () => (await (await fetch('http://127.0.0.1:9334/json')).json()).filter((p) => p.type === 'page');
+async function cdp(target) {
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((r, j) => { ws.addEventListener('open', r, { once: true }); ws.addEventListener('error', j, { once: true }); });
+  let id = 0; const pending = new Map();
+  ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
+  const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  const run = async (x) => (await send('Runtime.evaluate', { expression: `(async () => { ${x} })()`, awaitPromise: true, returnByValue: true })).result?.result?.value;
+  return { ws, send, run };
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const out = {};
+const main = await cdp((await targets()).find((p) => p.url.includes('dist/index.html')));
+await main.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1.25, mobile: false });
+await wait(500);
+const shot = async (c, name) => { const r = await c.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${OUT}/${name}.png`, Buffer.from(r.result.data, 'base64')); };
+out.loginPage = await main.run(`return { amazonButton: [...document.querySelectorAll('button')].some(b => /Sign in with Amazon/.test(b.textContent)), websiteLink: [...document.querySelectorAll('button')].some(b => /eero’s website/.test(b.textContent)) }`);
+await shot(main, 'login-page');
+
+for (const [kind, label, host] of [['amazon', 'Sign in with Amazon', 'amazon.com'], ['website', 'eero’s website', 'eero.com']]) {
+  await main.run(`[...document.querySelectorAll('button')].find(b => b.textContent.includes(${JSON.stringify(label)})).click(); return 1`);
+  let win = null;
+  for (let i = 0; i < 30 && !win; i++) { await wait(500); win = (await targets()).find((p) => p.url.includes(host)); }
+  const r = { opened: !!win };
+  if (win) {
+    await wait(3000);
+    win = (await targets()).find((p) => p.url.includes(host)) ?? win;
+    r.url = win.url.split('?')[0];
+    const c = await cdp(win);
+    r.title = await c.run(`return document.title`);
+    r.hasSignInForm = await c.run(`return !!document.querySelector('input[type=email], input[name=email], input[type=password], input[name=username], input[type=text]')`);
+    r.userAgentHasElectron = await c.run(`return /Electron/.test(navigator.userAgent)`);
+    await shot(c, `${kind}-window`);
+    // Try to leave for another site: it must be blocked.
+    await c.run(`location.href = 'https://example.com/'; return 1`); await wait(2500);
+    const after = (await targets()).find((p) => p.id === win.id);
+    r.blockedOtherSite = !!after && !after.url.includes('example.com');
+    c.ws.close();
+    r.busyWhileOpen = await main.run(`return [...document.querySelectorAll('button')].some(b => b.disabled && /Sign in with Amazon|Email me a code|eero’s website|Waiting/.test(b.textContent))`);
+    // Close the sign-in window the way a user would: the page should treat it as cancelled.
+    await main.run(`return 1`);
+    const ver = await (await fetch('http://127.0.0.1:9334/json/version')).json();
+    const bws = new WebSocket(ver.webSocketDebuggerUrl);
+    await new Promise((res) => bws.addEventListener('open', res, { once: true }));
+    bws.send(JSON.stringify({ id: 1, method: 'Target.closeTarget', params: { targetId: win.id } }));
+    await wait(2000); bws.close();
+    r.afterClose = await main.run(`return { error: document.querySelector('.login-outside .notice')?.textContent ?? null, buttonsBack: ![...document.querySelectorAll('.login-outside button')].some(b => b.disabled) }`);
+  }
+  out[kind] = r;
+}
+console.log(JSON.stringify(out, null, 1));
+const ok = out.loginPage?.amazonButton && out.loginPage?.websiteLink && ['amazon', 'website'].every((k) => {
+  const r = out[k];
+  return r?.opened && r.hasSignInForm && r.blockedOtherSite && !r.userAgentHasElectron && r.afterClose?.error === null && r.afterClose?.buttonsBack;
+});
+console.log(ok ? 'PASS  sign-in windows' : 'FAIL  sign-in windows');
+main.ws.close(); process.exit(ok ? 0 : 1);

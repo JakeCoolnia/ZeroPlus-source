@@ -109,6 +109,32 @@ const map = await run(`${H} await nav('Network map'); await W(600);
 check('Map: right-click menu and “Show in device list” opens the device', map?.items?.includes('Show in device list') && map.crumb === 'Devices' && map.drawer, map);
 await run(`${H} key('Escape'); await W(200); return 1`);
 
+// --- Changes whose eero address was updated in 1.3 (demo network only)
+const writes = await run(`${H} await nav('Advanced network'); await W(900);
+  const sw = () => document.querySelector('button[role=switch][aria-label="Thread"]');
+  const before = sw()?.getAttribute('aria-checked');
+  sw()?.click(); await W(400);
+  btn(/^Turn off$/, document.querySelector('.modal'))?.click(); await W(1400);
+  const off = sw()?.getAttribute('aria-checked');
+  sw()?.click(); await W(1400);
+  const on = sw()?.getAttribute('aria-checked');
+  return { before, off, on };`);
+check('Thread switch turns off and on again (eero’s /thread form)', writes?.before === 'true' && writes.off === 'false' && writes.on === 'true', writes);
+const unblock = await run(`${H} await nav('Devices'); await W(500);
+  [...document.querySelectorAll('.segmented button')].find(b => /^All/.test(b.textContent))?.click(); await W(400);
+  const row = [...document.querySelectorAll('.dv-table tbody tr.clickable')].find(r => !r.textContent.includes('Blocked'));
+  const name = row.querySelector('.t').textContent;
+  row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 600, clientY: 400 })); await W(250);
+  btn(/Block device/, document.querySelector('.ctx-menu')).click(); await W(400);
+  btn(/^Block device$/, document.querySelector('.modal'))?.click(); await W(1500);
+  const blocked = [...document.querySelectorAll('.dv-table tbody tr')].find(r => r.querySelector('.t')?.textContent === name)?.textContent.includes('Blocked');
+  const r2 = [...document.querySelectorAll('.dv-table tbody tr.clickable')].find(r => r.querySelector('.t')?.textContent === name);
+  r2.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 600, clientY: 400 })); await W(250);
+  btn(/^Unblock$/, document.querySelector('.ctx-menu')).click(); await W(1500);
+  const after = [...document.querySelectorAll('.dv-table tbody tr')].find(r => r.querySelector('.t')?.textContent === name)?.textContent.includes('Blocked');
+  return { blocked, after };`);
+check('Block then unblock a device', unblock?.blocked === true && unblock.after === false, unblock);
+
 // --- Undo on profile pause (Overview)
 const prof = await run(`${H} await nav('Overview'); await W(500);
   const t = [...document.querySelectorAll('.page .toggle, .page [role=switch], .page button[aria-pressed]')];

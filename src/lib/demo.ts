@@ -298,7 +298,12 @@ const routes: [string, RegExp, Handler][] = [
   ['PUT', /^\/2\.2\/networks\/\d+\/auto_setup_mode$/, (_m, b) => { (S.network as any).auto_setup_mode = b.mode === 'ZTS' ? 'ZTS' : 'LTS'; return {}; }],
   ['PUT', /^\/2\.2\/networks\/\d+\/proxied_nodes$/, (_m, b) => { (S.network as any).proxied_nodes.enabled = !!b.enabled; return {}; }],
   ['GET', /^\/2\.2\/networks\/\d+\/thread$/, () => S.thread],
-  ['PUT', /^\/2\.2\/networks\/\d+\/thread$/, (_m, b) => Object.assign(S.thread, b)],
+  // eero's own form: thread_enable switches Thread on/off, enable_credential_syncing the sharing.
+  ['PUT', /^\/2\.2\/networks\/\d+\/thread$/, (_m, b) => {
+    if (b && 'thread_enable' in b) { S.thread.enabled = !!b.thread_enable; S.network.thread = !!b.thread_enable; }
+    if (b && 'enable_credential_syncing' in b) S.thread.enable_credential_syncing = !!b.enable_credential_syncing;
+    return S.thread;
+  }],
   ['POST', /^\/2\.2\/networks\/\d+\/thread$/, () => ({})],
   ['PUT', /^\/2\.2\/networks\/\d+\/password$/, (_m, b) => { S.network.password = b.password; return {}; }],
   ['PUT', /^\/2\.2\/networks\/\d+\/label\?/, (_m, b) => { (S.network as any).nickname_label = b.label; return {}; }],

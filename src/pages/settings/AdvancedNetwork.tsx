@@ -240,12 +240,12 @@ export default function AdvancedNetwork() {
           <Setting id="thread" title="Thread border router" desc="Thread accessories reach your network through your eeros.">
             <Toggle checked={!!thread.enabled} disabled={busy === 'thread'} label="Thread" onChange={async (v) => {
               if (!v && !(await guard({ title: 'Turn off Thread?', body: 'Thread accessories that rely on your eeros will stop responding.', confirmLabel: 'Turn off', danger: true }))) return;
-              run('thread', () => eero.setThread(nid!, v), `Thread ${v ? 'on' : 'off'}.`);
+              run('thread', () => eero.setThread(nid!, v, typeof thread.enable_credential_syncing === 'boolean' ? thread.enable_credential_syncing : undefined), `Thread ${v ? 'on' : 'off'}.`);
             }} />
           </Setting>
           <Setting id="threadsync" title="Share credentials with phones" desc="Lets Apple Home and Google Home add devices to this Thread network.">
             <Toggle checked={!!thread.enable_credential_syncing} disabled={busy === 'tsync'} label="Credential sharing"
-              onChange={(v) => run('tsync', () => eero.setThreadCredentialSync(nid!, v), `Credential sharing ${v ? 'on' : 'off'}.`)} />
+              onChange={(v) => run('tsync', () => eero.setThreadCredentialSync(nid!, v, typeof thread.enabled === 'boolean' ? thread.enabled : undefined), `Credential sharing ${v ? 'on' : 'off'}.`)} />
           </Setting>
           <KV items={[
             ['Network name', <span className="mono">{thread.name ?? '—'}</span>],
