@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, nativeTheme, clipboard, Tray, Menu, Notification, nativeImage, dialog, screen, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, nativeTheme, clipboard, Tray, Menu, Notification, nativeImage, dialog, screen, powerMonitor, session } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -9,6 +9,7 @@ const { EeroClient } = require('./eero-client.cjs');
 const { Monitor, anyReachable, ping } = require('./monitor.cjs');
 const { drawIcon, drawIco, drawDot } = require('./icon.cjs');
 const { wakeOnLan } = require('./wol.cjs');
+const { signInWithAmazon, signInWithEeroWebsite } = require('./external-signin.cjs');
 
 // Data lives in %APPDATA%\Zero+. The app used to be called MeshDeck, so on first launch an old
 // "MeshDeck" folder is moved across (sign-in, preferences, alert state and signal history all
@@ -408,6 +409,16 @@ function registerIpc() {
   handle('auth:resend', () => client.resend());
   handle('auth:verify', (code, remember) => client.verify(code, remember !== false));
   handle('auth:logout', () => client.logout());
+  // Accounts linked to Amazon (including Amazon two-step verification), or set up on eero's website.
+  let outsideSignIn = null;
+  const outside = (fn) => (remember) => {
+    if (outsideSignIn) throw new Error('A sign-in window is already open.');
+    outsideSignIn = fn({ BrowserWindow, session, app, parent: win && !win.isDestroyed() ? win : null, client, remember: remember !== false })
+      .finally(() => { outsideSignIn = null; });
+    return outsideSignIn;
+  };
+  handle('auth:amazon', outside(signInWithAmazon));
+  handle('auth:eeroWebsite', outside(signInWithEeroWebsite));
 
   handle('eero:request', ({ method, path: p, body, opts } = {}) => client.request(method, p, { body, form: !!opts?.form, maxAge: Math.max(0, Math.min(60_000, Number(opts?.maxAge) || 0)) }));
   handle('eero:log', () => client.log);

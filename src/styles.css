@@ -1049,3 +1049,10 @@ form > .login-foot:has(svg) { display: flex; gap: 8px; align-items: flex-start; 
 .offline-banner > svg { color: var(--warn); flex: none; }
 .offline-banner b { display: block; font-size: 13.5px; }
 .offline-banner span { display: block; font-size: 12.5px; color: var(--text-2); margin-top: 2px; line-height: 1.5; }
+
+/* ---------- 1.3: Amazon and eero website sign-in ---------- */
+.login-outside { display: grid; gap: 8px; margin-bottom: 14px; }
+.login-outside > p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.login-link { justify-self: start; background: none; border: 0; padding: 2px 0; font: inherit; font-size: 12.5px; color: var(--accent); cursor: pointer; }
+.login-link:hover:not(:disabled) { text-decoration: underline; }
+.login-link:disabled { color: var(--faint); cursor: default; }

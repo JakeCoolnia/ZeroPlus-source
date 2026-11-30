@@ -64,7 +64,21 @@ export default function Login() {
   const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState<string[]>(Array(6).fill(''));
   const [remember, setRemember] = useState(true);
-  const [busy, setBusy] = useState<'send' | 'verify' | 'demo' | 'resend' | null>(null);
+  const [busy, setBusy] = useState<'send' | 'verify' | 'demo' | 'resend' | 'amazon' | 'website' | null>(null);
+  const [outsideError, setOutsideError] = useState<string | null>(null);
+
+  /** Amazon or eero's website: a separate sign-in window; Zero+ carries on once eero accepts it. */
+  const signInOutside = async (kind: 'amazon' | 'website') => {
+    setError(null); setOutsideError(null); setBusy(kind);
+    try {
+      if (kind === 'amazon') await auth.amazon(remember); else await auth.eeroWebsite(remember);
+      await onSignedIn();
+    } catch (err: any) {
+      if (err?.code !== 'signin.cancelled') setOutsideError(err?.message || 'That sign-in didn’t work. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const refs = useRef<(HTMLInputElement | null)[]>([]);
@@ -182,7 +196,7 @@ export default function Login() {
             <form onSubmit={send}>
               <div className="login-form-brand"><BrandMark size={34} /><span className="login-wordmark">Zero+</span></div>
               <h2>Sign in with your eero account</h2>
-              <p className="sub">eero doesn’t use passwords. Enter the email or mobile number on your eero account and eero sends you a one-time code, just like the eero app.</p>
+              <p className="sub">Enter the email or mobile number on your eero account and eero sends you a one-time code, just like the eero app. If your eero account is linked to Amazon, use <b>Sign in with Amazon</b> below.</p>
               {!isDesktop && (
                 <div style={{ marginBottom: 16 }}><Notice tone="warn" title="Browser preview">You can only sign in to eero from the Zero+ desktop app. You can still explore demo mode here.</Notice></div>
               )}
@@ -207,7 +221,17 @@ export default function Login() {
                 {method === 'email' ? 'Email me a code' : 'Text me a code'}
               </Button>
               <div className="login-alt">or</div>
-              <Button type="button" icon={Sparkles} loading={busy === 'demo'} onClick={async () => { setBusy('demo'); await enterDemo(); }}>
+              <div className="login-outside">
+                <Button type="button" icon={KeyRound} loading={busy === 'amazon'} disabled={!isDesktop || (!!busy && busy !== 'amazon')} onClick={() => signInOutside('amazon')}>
+                  Sign in with Amazon
+                </Button>
+                <p>For eero accounts linked to Amazon, including ones that ask for a code from an authenticator app. Amazon’s own page opens in a private window; Zero+ never sees your password or codes.</p>
+                <button type="button" className="login-link" disabled={!isDesktop || !!busy} onClick={() => signInOutside('website')}>
+                  {busy === 'website' ? 'Waiting for eero’s website…' : 'Or sign in on eero’s website'}
+                </button>
+                {outsideError && <Notice tone="bad">{outsideError}</Notice>}
+              </div>
+              <Button type="button" variant="ghost" icon={Sparkles} loading={busy === 'demo'} onClick={async () => { setBusy('demo'); await enterDemo(); }}>
                 Explore with a demo network
               </Button>
               <p className="login-foot"><Lock size={12} />Zero+ talks straight to eero from this PC. Your sign-in is encrypted with Windows data protection and never leaves this computer.</p>

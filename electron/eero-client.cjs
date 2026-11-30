@@ -20,6 +20,8 @@ const BASE = 'https://api-user.e2ro.com';
 const EERO_USER_AGENT = 'eero-ios/2026.8.1 (iPhone; iOS 18.5)';
 const COOKIE_TOKEN = /(?:^|,\s*)s=([^; ,]+)/;
 const RETIRED_TOKEN = /^eero-web-/;
+// Session tokens: printable ASCII without spaces, ; or , (they go in a cookie header).
+const SESSION_RE = /^[\x21-\x2b\x2d-\x3a\x3c-\x7e]{1,8192}$/;
 const REFRESH_ERRORS = new Set(['error.session.refresh', 'error.session.invalid']);
 const PATH_RE = /^\/2\.\d\/[A-Za-z0-9_\-/.:%?=&+,]*$/;
 const LOG_LIMIT = 150;
@@ -269,6 +271,45 @@ class EeroClient {
     }
     this.forget();
     this.setToken(session, remember);
+    this.pendingToken = null;
+    this.pendingIdentifier = null;
+    return { signedIn: true };
+  }
+
+  /**
+   * Sign in with an Amazon access token (from the Amazon sign-in window). eero never creates
+   * an account here: an Amazon account that isn't linked to eero is turned away.
+   */
+  async loginAmazon(accessToken, remember = true) {
+    const tok = String(accessToken || '');
+    if (!SESSION_RE.test(tok)) throw new EeroError('Amazon didn’t send a usable sign-in. Try again.', 400, 'client');
+    const r = await this.raw('POST', '/2.2/login/amazon', { body: { auth_token: tok, create_account: false }, form: true });
+    if (!r.ok) {
+      const code = r.json?.meta?.error || null;
+      if (code === 'error.login.unknown') {
+        throw new EeroError('That Amazon account isn’t linked to an eero account. Sign in with your eero email or mobile number instead, or link Amazon in the eero app first.', r.status, code);
+      }
+      const d = describe(r.json, r.status);
+      throw new EeroError(d.message, r.status, d.code);
+    }
+    const candidate = r.cookieToken ?? r.json?.data?.user_token ?? null;
+    if (!candidate) throw new EeroError('eero didn’t start a session for that Amazon account. Try again.', r.status, 'auth.none');
+    return this.adoptSession(candidate, remember);
+  }
+
+  /**
+   * Check a session from an outside sign-in (Amazon or eero's website) by loading the account
+   * with it, and only then save it. Until then the current sign-in, if any, is left alone.
+   */
+  async adoptSession(candidate, remember = true) {
+    const tok = String(candidate || '');
+    if (!SESSION_RE.test(tok) || RETIRED_TOKEN.test(tok)) throw new EeroError('That sign-in can’t be used with Zero+. Try another way to sign in.', 400, 'auth.retired');
+    const r = await this.raw('GET', '/2.2/account', { token: tok });
+    const acct = r.json?.data;
+    const known = acct && (acct.user_id || acct.id || acct.url || acct.email);
+    if (!r.ok || !known) throw new EeroError('eero didn’t accept that sign-in. Try again.', r.status || 401, 'auth.unverified');
+    this.forget();
+    this.setToken(r.cookieToken ?? tok, remember);
     this.pendingToken = null;
     this.pendingIdentifier = null;
     return { signedIn: true };

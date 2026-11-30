@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('meshdeck', {
     resend: () => invoke('auth:resend'),
     verify: (code, remember) => invoke('auth:verify', code, remember),
     logout: () => invoke('auth:logout'),
+    amazon: (remember) => invoke('auth:amazon', remember),
+    eeroWebsite: (remember) => invoke('auth:eeroWebsite', remember),
   },
   request: (method, path, body, opts) => invoke('eero:request', { method, path, body, opts }),
   apiLog: () => invoke('eero:log'),

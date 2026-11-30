@@ -19,8 +19,9 @@ export const RELEASES: Release[] = [
   {
     version: '1.3.0',
     date: '2026-11-30',
-    headline: 'Lighter, faster and more secure',
+    headline: 'Sign in with Amazon, and a lighter, faster, more secure Zero+',
     changes: [
+      { kind: 'new', title: 'Sign in with Amazon', detail: 'For eero accounts linked to Amazon, including ones protected by two-step verification (codes from an authenticator app). Amazon’s own page opens in a private window, so Zero+ never sees your password or codes. You can also sign in on eero’s website.' },
       { kind: 'improved', title: 'Up-to-date security', detail: 'Zero+ now runs on the latest Electron (45), with current Chrome security fixes, and its program files are locked against tampering.' },
       { kind: 'improved', title: 'Lighter in the background', detail: 'After a minute in the tray, Zero+ frees the memory its window was using. It keeps watching your network, and reopens in about a second.' },
       { kind: 'improved', title: 'Opens with your data already there', detail: 'Zero+ shows the last data it had straight away while fresh data loads, and starts faster.' },

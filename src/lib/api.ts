@@ -21,6 +21,10 @@ export interface Bridge {
     resend(): Promise<BridgeResult<{ sent: boolean; to: string }>>;
     verify(code: string, remember: boolean): Promise<BridgeResult<{ signedIn: boolean }>>;
     logout(): Promise<BridgeResult<unknown>>;
+    /** Sign in through Amazon's own page (accounts linked to Amazon, incl. two-step verification). */
+    amazon?(remember: boolean): Promise<BridgeResult<{ signedIn: boolean }>>;
+    /** Sign in on account.eero.com and pick up eero's session from there. */
+    eeroWebsite?(remember: boolean): Promise<BridgeResult<{ signedIn: boolean }>>;
   };
   request(method: string, path: string, body?: unknown, opts?: { form?: boolean }): Promise<BridgeResult<any>>;
   apiLog(): Promise<BridgeResult<ApiLogEntry[]>>;
@@ -509,6 +513,8 @@ export const auth = {
   resend: () => unwrap(bridge!.auth.resend()),
   verify: (code: string, remember: boolean) => unwrap(bridge!.auth.verify(code, remember)),
   logout: () => unwrap(bridge!.auth.logout()),
+  amazon: (remember: boolean) => unwrap(bridge!.auth.amazon!(remember)),
+  eeroWebsite: (remember: boolean) => unwrap(bridge!.auth.eeroWebsite!(remember)),
 };
 
 const WEB_INFO: AppInfo = {
