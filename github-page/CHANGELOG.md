@@ -2,7 +2,7 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
-## [1.3.0] - Unreleased
+## [1.3.0] - 2026-11-30
 
 ### Added
 - 🔑 **Sign in with Amazon** for eero accounts linked to Amazon, including Amazon two-step verification. Amazon's own page opens in a private, in-memory window; Zero+ never sees the password or codes. Also **sign in on eero's website** (account.eero.com).
