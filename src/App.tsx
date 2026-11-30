@@ -52,7 +52,8 @@ import { BrandMark } from './components/BrandMark';
 import { WhatsNewOnLaunch } from './components/WhatsNew';
 import { PageErrorBoundary } from './components/ErrorBoundary';
 import { QuickSearch, QuickSearchButton } from './components/QuickSearch';
-import { OfflineBanner } from './components/Offline';
+import { OfflineBanner, useCloudDown } from './components/Offline';
+import { lastDataAt } from './lib/query';
 
 export const NAV = [
   {
@@ -143,10 +144,13 @@ function Shell() {
 
 /** "Updated 2 min ago": ticks on its own so the open page doesn't re-render every 30 s. */
 function UpdatedAgo() {
-  const { lastRefresh } = useUi();
+  const { lastRefresh } = useUi(); // re-renders after each refresh
+  const down = useCloudDown();
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 30000); return () => clearInterval(t); }, []);
-  return <span className="muted" style={{ fontSize: 12 }}>Updated {timeAgo(new Date(lastRefresh).toISOString())}</span>;
+  // When data last actually arrived (a refresh that failed doesn't count).
+  const at = lastDataAt() || lastRefresh;
+  return <span className="muted" style={{ fontSize: 12 }} title={down ? 'eero’s servers can’t be reached right now' : undefined}>{down ? 'Last updated' : 'Updated'} {timeAgo(new Date(at).toISOString())}</span>;
 }
 
 function Sidebar({ active, onNav }: { active: string; onNav(id: string): void }) {
@@ -206,6 +210,7 @@ function NetworkSwitcher() {
   const { networks, nid, setNid } = useApp();
   const { data: net } = useNetwork();
   const [open, setOpen] = useState(false);
+  const cloudDown = useCloudDown();
   const online = net?.health?.internet?.isp_up !== false && net?.status !== 'disconnected';
   const current = networks.find((n) => idFromUrl(n.url) === nid);
   return (
@@ -215,8 +220,8 @@ function NetworkSwitcher() {
         <span style={{ minWidth: 0, flex: 1 }}>
           <div className="net-name">{net?.name || current?.name || 'Network'}</div>
           <div className="net-sub">
-            <span className={cx('dot', online ? 'dot-good' : 'dot-bad')} style={{ width: 6, height: 6 }} />
-            {online ? 'Online' : 'Offline'}{networks.length > 1 && ` · ${networks.length} networks`}
+            <span className={cx('dot', cloudDown ? 'dot-warn' : online ? 'dot-good' : 'dot-bad')} style={{ width: 6, height: 6 }} />
+            {cloudDown ? 'Can’t reach eero' : online ? 'Online' : 'Offline'}{networks.length > 1 && ` · ${networks.length} networks`}
           </div>
         </span>
         {networks.length > 1 && <ChevronDown size={15} className="muted" />}

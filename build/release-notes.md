@@ -1,23 +1,24 @@
-## Quick search, automatic speed tests and device timelines ⚡
+## Sign in with Amazon, and a lighter, faster, more secure Zero+ 🔐
 
 ### ✨ New
-- 🔍 **Quick search (Ctrl+K).** Jump to any device, eero, profile, page or setting (try typing "dns"). Pause or wake devices, run a speed test or switch theme straight from the search box. **Ctrl+R** refreshes and **Ctrl+,** opens settings.
-- ⏱️ **Automatic speed tests.** Test every 6, 12 or 24 hours. See your 30-day average, how often you got less than 80% of your plan, and your slowest result. **Report for your provider** saves a spreadsheet of your speed tests and outages.
-- 🕒 **Device timeline.** Each device's panel shows when it was online over the last 7 days, when Zero+ first saw it, and when it was last online.
-- 📝 **Device notes.** Add your own note to any device, like "Mum's work laptop". Notes are searchable.
-- 🖱️ **Right-click menus.** Right-click a device in the list or on the map to pause it, wake it, copy its address, find it on the map or block it.
-- ↩️ **Undo.** Paused, blocked or moved a device by mistake? Click **Undo** on the message that pops up.
-- 🌙 **Quiet hours.** No alerts overnight, or whenever you choose. You can still let "Internet is down" alerts through.
+- 🔑 **Sign in with Amazon.** For eero accounts linked to Amazon, including ones protected by two-step verification (codes from an authenticator app). Amazon's own page opens in a private window, so Zero+ never sees your password or codes. You can also **sign in on eero's website**.
+- ☁️ **When eero's servers are down**, a banner tells you whether it's your internet, your eero, this PC or eero's servers, and Zero+ keeps showing the last data it had.
+- 💾 **Backups include your notes and history**: device notes, the outage log and speed test results, merged back in when you restore.
+- 🗂️ **History and data settings**: choose how long to keep your outage and speed history, or clear everything Zero+ recorded on this PC.
+- 🐞 **Report a problem**: one click in Troubleshooting opens a bug report with your Zero+ version, Windows version and eero models filled in.
+- 🖥️ **Graphics acceleration switch** in Settings → Application, for PCs where Zero+ flickers or shows glitches.
 
 ### 🚀 Improved
-- 🔇 **Silent updates.** From now on, updates install in the background: Zero+ closes, updates and reopens by itself, with no setup wizard. (This update itself may still show the wizard one last time.)
-- 🔴 **Status at a glance.** The tray icon and taskbar button show a red dot while the internet is down or an eero is offline.
-- 🪟 **Remembers your window.** Zero+ reopens at the size and position you left it.
-- 🛡️ **Crash protection.** If something goes wrong on a page, you get a Reload button instead of a blank window, and the error is included in the diagnostic report.
+- 🔒 **Up-to-date security.** Zero+ now runs on the latest Electron (45) with current Chrome security fixes, and its program files are locked against tampering.
+- 🧠 **Lighter in the background.** After a minute in the tray, Zero+ frees the memory its window was using (about 30% less), and keeps watching your network.
+- ⚡ **Opens with your data already there**, and starts faster because pages load when you open them.
+- 🌐 **Fewer requests to eero.** The window and the background checks share what they get from eero, and Zero+ waits and retries politely when eero is busy.
+- 🔋 **Sleep and battery aware.** Checks pause while your PC sleeps and run soon after it wakes; on battery, Zero+ checks every 5 minutes instead of 2.
+- 🔔 **Grouped alerts.** A burst of changes, like everything reconnecting after a power cut, arrives as one notification.
 
 ### 🛠️ Fixed
-- 🔔 Data-allowance and "arrived home / left" alerts now respect the **Desktop alerts** switch.
+- 🔄 After you change something, Zero+ never shows an older answer that was already on its way.
 
-Zero+ updates itself: if you already have it, this version downloads in the background and installs the next time Zero+ restarts. New here? Download **ZeroPlus-Setup-1.2.0.exe** below.
+Zero+ updates itself: if you already have it, this version downloads in the background and installs quietly the next time Zero+ restarts. New here? Download **ZeroPlus-Setup-1.3.0.exe** below.
 
 > Zero+ is an unofficial app and isn't made, endorsed or supported by eero or Amazon. It comes with no warranty.

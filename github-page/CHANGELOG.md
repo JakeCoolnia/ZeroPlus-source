@@ -2,6 +2,27 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.3.0] - Unreleased
+
+### Added
+- 🔑 **Sign in with Amazon** for eero accounts linked to Amazon, including Amazon two-step verification. Amazon's own page opens in a private, in-memory window; Zero+ never sees the password or codes. Also **sign in on eero's website** (account.eero.com).
+- ☁️ **Offline banner** when eero's servers can't be reached, explaining whether it's the internet, the eero, this PC or eero's servers, while the last data stays on screen. The sidebar shows "Can't reach eero" and the top bar shows when data last arrived.
+- 💾 Backups include device notes, the outage log and speed test history (merged on restore).
+- 🗂️ "Keep history for" setting (30, 90 or 365 days) and "Clear data recorded on this PC".
+- 🐞 **Report a problem** opens a prefilled GitHub bug report; the diagnostic report goes on the clipboard to check before pasting.
+- 🖥️ Graphics acceleration switch.
+
+### Changed
+- 🔒 Electron 33 → 45, with fuses (no run-as-node, no NODE_OPTIONS or inspect flags, app files checked for tampering). Only English language files are installed, but Electron 45 itself is larger, so the install is about 40 MB bigger.
+- 🧠 The window is let go after a minute in the tray (about 30% less memory); the background monitor keeps running. Starting hidden builds no window at all.
+- ⚡ Last-known data appears at startup; pages load on demand (main bundle 566 KB → 329 KB); long charts are smoothed.
+- 🌐 The window and the background monitor share recent eero answers (never older than your refresh setting), identical reads are merged, and busy or dropped requests are retried politely.
+- 🔋 Checks pause during sleep and resume soon after waking; every 5 minutes on battery.
+- 🔔 Bursts of three or more alerts are combined into one notification.
+
+### Fixed
+- 🔄 A read that started before a change could be reused after it, briefly showing the old state.
+
 ## [1.2.0] - 2026-11-29
 
 ### Added

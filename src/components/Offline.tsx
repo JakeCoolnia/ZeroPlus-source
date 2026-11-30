@@ -5,6 +5,17 @@ import { bridge, isCloudDown, unwrap, type LocalCheck } from '../lib/api';
 import { lastDataAt } from '../lib/query';
 import { Button } from './ui';
 
+/** True while eero's servers can't be reached (updates when that changes). */
+export function useCloudDown() {
+  const [down, setDown] = useState(isCloudDown());
+  useEffect(() => {
+    const on = (e: Event) => setDown((e as CustomEvent<string>).detail === 'down');
+    window.addEventListener('zeroplus:cloud', on);
+    return () => window.removeEventListener('zeroplus:cloud', on);
+  }, []);
+  return down;
+}
+
 /** What the local check means, in plain words. */
 function verdict(c: LocalCheck | null) {
   if (!c) return { title: 'Can’t reach eero’s servers', body: 'Checking this PC’s connection…' };
@@ -21,15 +32,9 @@ function verdict(c: LocalCheck | null) {
  */
 export function OfflineBanner() {
   const { mode, refreshAll } = useApp();
-  const [down, setDown] = useState(isCloudDown());
+  const down = useCloudDown();
   const [check, setCheck] = useState<LocalCheck | null>(null);
   const [retrying, setRetrying] = useState(false);
-
-  useEffect(() => {
-    const on = (e: Event) => setDown((e as CustomEvent<string>).detail === 'down');
-    window.addEventListener('zeroplus:cloud', on);
-    return () => window.removeEventListener('zeroplus:cloud', on);
-  }, []);
 
   useEffect(() => {
     if (!down || mode === 'demo' || !bridge?.app.localCheck) { setCheck(null); return; }

@@ -38,7 +38,8 @@
 | ⚙️ **Every setting, explained**<br><sub>Plain-English help and a recommendation for each</sub> | 🩺 **Troubleshooting**<br><sub>Health check and step-by-step fixes</sub> | 🔔 **Desktop alerts**<br><sub>Outages, new devices, arrivals, data caps</sub> |
 | 💾 **Backup & restore**<br><sub>Keep your profiles, reservations and ports safe</sub> | 🔐 **Private by design**<br><sub>Encrypted sign-in that never leaves your PC</sub> | 🔄 **Updates itself**<br><sub>New versions download quietly in the background</sub> |
 | 🎨 **Themes**<br><sub>Dark, light, OLED black or match Windows, any accent</sub> | ⏰ **Wake-on-LAN**<br><sub>Wake sleeping PCs, consoles and NAS drives</sub> | 📉 **Outage log**<br><sub>Every internet drop, timed and ready to export</sub> |
-| 🔍 **Quick search** <sup>NEW</sup><br><sub>Ctrl+K to find any device, setting or action</sub> | ⏱️ **Automatic speed tests** <sup>NEW</sup><br><sub>Scheduled tests and a report for your provider</sub> | 🕒 **Device timelines** <sup>NEW</sup><br><sub>When each device was online, plus your own notes</sub> |
+| 🔍 **Quick search**<br><sub>Ctrl+K to find any device, setting or action</sub> | ⏱️ **Automatic speed tests**<br><sub>Scheduled tests and a report for your provider</sub> | 🕒 **Device timelines**<br><sub>When each device was online, plus your own notes</sub> |
+| 🔑 **Sign in with Amazon** <sup>NEW</sup><br><sub>Including Amazon two-step verification</sub> | ☁️ **Works through outages** <sup>NEW</sup><br><sub>Says what's down and keeps your last data</sub> | 🧠 **Light in the background** <sup>NEW</sup><br><sub>Frees its memory while it sits in the tray</sub> |
 
 ---
 
@@ -244,6 +245,7 @@ Click any device to open its panel:
 **💾 Backup & restore**
 - **Export** your profiles, schedules, block and allow lists, reservations and port forwards to a file
 - **Restore** compares the backup with your network, shows exactly what it would add, and only sends what you tick
+- Backups also keep **your device notes, outage log and speed test history** from this PC
 
 **👤 Account & 🖥️ Application**
 - Edit your **name, email and mobile** (with verification), eero app and email alerts, and network alert switches
@@ -251,6 +253,7 @@ Click any device to open its panel:
 - 🌙 **Quiet hours**: no alerts overnight (or whenever you choose), with the option to still hear about internet outages
 - 🎨 **Appearance**: **Dark**, **Light**, **OLED black** or **Match Windows**, and any **accent colour** (Zero+ keeps text readable whatever you pick)
 - **Auto-updates**, update channel (stable or beta), refresh speed, confirmation prompts, **start with Windows** and **keep running in the tray**
+- 🗂️ **Your data**: how long to keep history (30 days, 90 days or a year), clear everything Zero+ recorded on this PC, and a graphics acceleration switch for PCs with display glitches
 - 🗒️ **What's new**: see what changed in every version
 
 <img src="docs/screenshots/theme-light.png" alt="Zero+ in the light theme" width="100%">
@@ -265,6 +268,7 @@ Click any device to open its panel:
 - 🧪 **eero diagnostics** for the problem you choose
 - 💡 **eero light guide** and **reset button guide**
 - 🌐 **PC connection check**, **API log** and a **diagnostic report** to paste into a support chat
+- 🐞 **Report a problem**: opens a bug report on GitHub with your Zero+ version, Windows version and eero models filled in
 
 ### 🔔 Desktop alerts and system tray
 
@@ -298,9 +302,11 @@ flowchart LR
   Core -.->|"checks for updates"| GH["🐙 GitHub Releases"]
 ```
 
-- 🔑 **Sign in like the eero app**: enter your email or mobile and type the one-time code eero sends. There's no password.
+- 🔑 **Sign in like the eero app**: enter your email or mobile and type the one-time code eero sends. If your eero account is linked to Amazon, use **Sign in with Amazon**: Amazon's own page opens in a private window (with any two-step code from your authenticator app), so Zero+ never sees your password or codes. You can also sign in on eero's website.
 - 🏠 **Talks only to eero**: Zero+ connects straight from your PC to eero's servers. There's no Zero+ server in between and no tracking.
 - 🔐 **Your sign-in stays on your PC**, encrypted with Windows data protection so only your Windows account can read it.
+- ☁️ **When eero's servers can't be reached**, Zero+ says whether it's your internet, your eero, this PC or eero's servers, and keeps showing the last data it had.
+- 🔒 **Kept up to date and locked down**: built on a current Electron with Chrome's security fixes, with its program files checked for tampering.
 - 🧪 **Demo mode** lets you try every screen with a sample network, no account needed.
 
 ### 🔄 Automatic updates
@@ -329,7 +335,7 @@ After each update, Zero+ shows a short **What's new** list grouped into ✨ New,
 1. ⬇️ Download **`ZeroPlus-Setup-x.y.z.exe`** from the [latest release](https://github.com/JakeCoolnia/ZeroPlus/releases/latest).
 2. ▶️ Run it. The installer isn't code-signed yet, so Windows SmartScreen may say **"Windows protected your PC"**. Click **More info → Run anyway**.
 3. 📁 Choose where to install (no admin rights needed). Zero+ adds Start menu and desktop shortcuts.
-4. 🔑 Sign in with the email or mobile number on your eero account.
+4. 🔑 Sign in with the email or mobile number on your eero account, or with **Sign in with Amazon** if your eero account is linked to Amazon.
 
 <p align="center"><img src="docs/screenshots/signin.png" alt="Zero+ sign-in screen" width="80%"></p>
 
@@ -358,13 +364,19 @@ New apps that aren't code-signed show a SmartScreen warning until enough people 
 <details>
 <summary><b>Can Zero+ see my eero password?</b></summary>
 
-eero accounts don't have passwords. You sign in with a one-time code, and the session Zero+ receives is stored encrypted on your PC.
+No. With email or mobile sign-in there's no password, just a one-time code. With **Sign in with Amazon**, you type your Amazon password and any two-step code on Amazon's own page in a private window, and Zero+ only receives the resulting eero session. Either way the session is stored encrypted on your PC.
 </details>
 
 <details>
 <summary><b>My text message code never arrives</b></summary>
 
-Use email sign-in instead. Texts don't always arrive, especially for accounts created with "Login with Amazon".
+Use email sign-in instead. If your eero account was created with "Login with Amazon", use **Sign in with Amazon**.
+</details>
+
+<details>
+<summary><b>"That Amazon account isn't linked to an eero account"</b></summary>
+
+eero only accepts Amazon sign-in for accounts linked to Amazon. Sign in with your eero email or mobile number instead, or link your Amazon account in the eero app first.
 </details>
 
 <details>
