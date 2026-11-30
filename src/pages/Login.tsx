@@ -247,7 +247,7 @@ export default function Login() {
               <p className="sub">eero {sentTo.includes('@') ? 'emailed' : 'texted'} a 6‑digit code to <b style={{ color: 'var(--text)' }}>{maskTarget(sentTo)}</b>.</p>
               <div className="otp">
                 {code.map((c, i) => (
-                  <input key={i} ref={(el) => (refs.current[i] = el)} value={c} inputMode="numeric" autoComplete={i === 0 ? 'one-time-code' : 'off'} maxLength={6} aria-label={`Digit ${i + 1}`}
+                  <input key={i} ref={(el) => { refs.current[i] = el; }} value={c} inputMode="numeric" autoComplete={i === 0 ? 'one-time-code' : 'off'} maxLength={6} aria-label={`Digit ${i + 1}`}
                     onChange={(e) => setDigit(i, e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Backspace' && !code[i] && i > 0) refs.current[i - 1]?.focus();
