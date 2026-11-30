@@ -17,6 +17,14 @@ export const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'changed', 'fixed'];
 
 export const RELEASES: Release[] = [
   {
+    version: '1.3.1',
+    date: '2026-11-30',
+    headline: 'Up-to-date building blocks',
+    changes: [
+      { kind: 'improved', title: 'Newer building blocks', detail: 'Zero+ now uses React 19, Vite 8 and TypeScript 7 under the hood. Nothing changes in how it looks or works, but it keeps Zero+ current, secure and easy to keep improving.' },
+    ],
+  },
+  {
     version: '1.3.0',
     date: '2026-11-30',
     headline: 'Sign in with Amazon, and a lighter, faster, more secure Zero+',

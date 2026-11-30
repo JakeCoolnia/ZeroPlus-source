@@ -2,6 +2,11 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.3.1] - 2026-11-30
+
+### Changed
+- 🧱 Newer building blocks: React 19, Vite 8 (with the React plugin 6), TypeScript 7 and lucide icons 1.x, plus updated developer tools. Nothing changes in how Zero+ looks or works.
+
 ## [1.3.0] - 2026-11-30
 
 ### Added
