@@ -15,7 +15,7 @@ export default function Application() {
   const { prefs, updatePrefs, toast, signOut, account, mode } = useApp();
   const guard = useGuard();
   // The colour picker fires continuously while dragging: preview live, save once it settles.
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>();
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pendingHex = useRef<string | null>(null);
   const saveCustom = () => {
     clearTimeout(saveTimer.current);
