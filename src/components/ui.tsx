@@ -1,4 +1,4 @@
-import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, ArrowLeft, Check, Copy, Eye, EyeOff, Info, Loader2, X, type LucideIcon } from 'lucide-react';
 import { appApi } from '../lib/api';
@@ -220,19 +220,65 @@ export function ErrorState({ error, onRetry }: { error: any; onRetry?: () => voi
 }
 
 // ---------- Overlays ----------
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * For an open panel or dialog: Tab and Shift+Tab stay inside it, Esc closes it, and focus goes
+ * back to whatever had it when it closes. With one open on top of another (a confirm over a
+ * panel), only the top one responds.
+ */
+function useDialog(open: boolean, onClose: () => void) {
+  const ref = useRef<HTMLElement | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement as HTMLElement | null;
+    const isTop = () => {
+      const all = document.querySelectorAll('[aria-modal="true"]');
+      return all[all.length - 1] === ref.current;
+    };
+    const items = () => [...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((el) => el.getClientRects().length > 0);
+    // Start inside (unless something in it already took focus, like an autofocus field).
+    const start = setTimeout(() => {
+      const box = ref.current;
+      if (box && !box.contains(document.activeElement)) (items()[0] ?? box).focus();
+    }, 0);
+    const onKey = (e: KeyboardEvent) => {
+      const box = ref.current;
+      if (!box) return;
+      // Another dialog has focus (quick search, What's new, a confirm): leave the keys to it.
+      const owner = (document.activeElement as HTMLElement | null)?.closest?.('[aria-modal="true"]');
+      if (owner && owner !== box) return;
+      if (!owner && !isTop()) return;
+      if (e.key === 'Escape') { e.stopPropagation(); closeRef.current(); return; }
+      if (e.key !== 'Tab') return;
+      const list = items();
+      if (!list.length) { e.preventDefault(); box.focus(); return; }
+      const first = list[0], last = list[list.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !box.contains(active)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+      else if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      clearTimeout(start);
+      window.removeEventListener('keydown', onKey, true);
+      if (before && before.isConnected) before.focus?.();
+    };
+  }, [open]);
+  return ref;
+}
+
 export function Modal({ open, title, onClose, children, footer, width = 520 }: {
   open: boolean; title: ReactNode; onClose(): void; children: ReactNode; footer?: ReactNode; width?: number;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [open, onClose]);
+  const ref = useDialog(open, onClose);
   if (!open) return null;
   return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={{ width }} role="dialog" aria-modal="true">
+      <div className="modal" style={{ width }} role="dialog" aria-modal="true" tabIndex={-1} ref={(el) => { ref.current = el; }}>
         <header className="modal-head">
           <h3>{title}</h3>
           <button className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)"><X size={16} /></button>
@@ -246,18 +292,13 @@ export function Modal({ open, title, onClose, children, footer, width = 520 }: {
 }
 
 export function Drawer({ open, title, onClose, children, footer }: { open: boolean; title: ReactNode; onClose(): void; children: ReactNode; footer?: ReactNode }) {
-  useEffect(() => {
-    if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [open, onClose]);
+  const ref = useDialog(open, onClose);
   if (!open) return null;
   // Rendered on <body> (not inside the draggable top bar) and kept below the title bar, so
   // Windows' own minimise/maximise/close buttons never cover the panel's way out.
   return createPortal(
     <div className="overlay overlay-drawer" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className="drawer" role="dialog" aria-modal="true">
+      <aside className="drawer" role="dialog" aria-modal="true" tabIndex={-1} ref={(el) => { ref.current = el; }}>
         <header className="modal-head">
           <div className="drawer-title">
             <button className="icon-btn" onClick={onClose} aria-label="Back" title="Back"><ArrowLeft size={16} /></button>

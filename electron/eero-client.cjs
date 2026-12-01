@@ -15,9 +15,9 @@
  */
 
 const BASE = 'https://api-user.e2ro.com';
-// eero only sends sign-in codes reliably to clients that look like its own app,
-// so identify the same way the eero iOS app (and other community clients) do.
-const EERO_USER_AGENT = 'eero-ios/2026.8.1 (iPhone; iOS 18.5)';
+// Zero+ identifies itself honestly (set by main.cjs, e.g. "ZeroPlus/1.4.0 (Windows; unofficial)"),
+// like the community desktop client whose sign-in and API use are known to work.
+const DEFAULT_USER_AGENT = 'ZeroPlus (Windows; unofficial)';
 const COOKIE_TOKEN = /(?:^|,\s*)s=([^; ,]+)/;
 const RETIRED_TOKEN = /^eero-web-/;
 // Session tokens: printable ASCII without spaces, ; or , (they go in a cookie header).
@@ -95,7 +95,7 @@ class EeroClient {
   constructor({ getToken, setToken, userAgent, signInUserAgent }) {
     this.getToken = getToken;
     this.setToken = setToken;
-    this.userAgent = userAgent || 'ZeroPlus';
+    this.userAgent = userAgent || DEFAULT_USER_AGENT;
     this.signInUserAgent = signInUserAgent || this.userAgent;
     this.pendingToken = null;
     this.pendingIdentifier = null;
@@ -115,10 +115,10 @@ class EeroClient {
   async raw(method, path, { body, token, form, signin } = {}) {
     // Sign-in requests are sent exactly like the community desktop client whose email/mobile
     // sign-in is known to work: an honest app name, Accept, and the pending token only as the
-    // "s" cookie. Everything else keeps the headers existing sessions have always used.
+    // "s" cookie. Signed-in requests use the same honest name, plus the headers they always had.
     const headers = signin
       ? { Accept: 'application/json', 'User-Agent': this.signInUserAgent }
-      : { Accept: 'application/json', 'X-Accept-Language': 'en-US', 'User-Agent': EERO_USER_AGENT };
+      : { Accept: 'application/json', 'X-Accept-Language': 'en-US', 'User-Agent': this.userAgent };
     if (token) {
       headers.Cookie = `s=${token}`;
       if (!signin) headers['X-User-Token'] = token;

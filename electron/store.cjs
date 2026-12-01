@@ -25,6 +25,7 @@ const DEFAULT_PREFS = {
   planName: '',
   // Background & alerts
   keepInTray: true,
+  trayClick: 'quick', // 'quick' (small pop-up) | 'window' (open Zero+)
   startAtLogin: false,
   alertsEnabled: true,
   alertInternet: true,

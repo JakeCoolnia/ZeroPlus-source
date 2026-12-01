@@ -92,8 +92,7 @@ let updaterState = { status: 'idle' };
 const client = new EeroClient({
   getToken: () => store.getToken(),
   setToken: (token, persist) => store.setToken(token, persist),
-  userAgent: `ZeroPlus/${app.getVersion()} (${process.platform})`,
-  signInUserAgent: `ZeroPlus/${app.getVersion()} (Windows; unofficial)`,
+  userAgent: `ZeroPlus/${app.getVersion()} (Windows; unofficial)`,
 });
 
 // ---------- IPC helpers ----------
@@ -273,6 +272,7 @@ function createTray() {
   tray.setToolTip(trayProblem ? `Zero+ · ${trayProblem}` : 'Zero+');
   const menu = Menu.buildFromTemplate([
     { label: 'Open Zero+', click: () => showWindow() },
+    { label: 'Quick view', click: () => toggleQuickView() },
     { label: 'Devices', click: () => showWindow('devices') },
     { label: 'Network map', click: () => showWindow('map') },
     { type: 'separator' },
@@ -281,7 +281,89 @@ function createTray() {
     { label: 'Quit Zero+', click: () => { quitting = true; app.quit(); } },
   ]);
   tray.setContextMenu(menu);
-  tray.on('click', () => showWindow());
+  tray.on('click', () => (store.getPrefs().trayClick === 'window' ? showWindow() : toggleQuickView()));
+}
+
+// ---------- Tray quick view ----------
+// A small pop-up by the tray icon with the network at a glance (internet, eeros, devices,
+// profile pausing, speed test). It hides when it loses focus and is let go a minute later, so
+// it only uses memory while you're looking at it.
+const QUICK_W = 360;
+const QUICK_H = 580;
+let quick = null;
+let quickFreeTimer = null;
+let quickHiddenAt = 0;
+
+function quickViewBounds() {
+  const tb = tray && !tray.isDestroyed() ? tray.getBounds() : null;
+  const point = tb && tb.width ? { x: tb.x + tb.width / 2, y: tb.y + tb.height / 2 } : screen.getCursorScreenPoint();
+  const area = screen.getDisplayNearestPoint(point).workArea;
+  const gap = 10;
+  const x = Math.min(Math.max(Math.round(point.x - QUICK_W / 2), area.x + gap), area.x + area.width - QUICK_W - gap);
+  // Taskbar at the bottom (the usual): sit just above it; otherwise just below the top edge.
+  const y = point.y > area.y + area.height / 2 ? area.y + area.height - QUICK_H - gap : area.y + gap;
+  return { x, y, width: QUICK_W, height: QUICK_H };
+}
+
+function hideQuickView() {
+  if (!quick || quick.isDestroyed() || !quick.isVisible()) return;
+  quickHiddenAt = Date.now();
+  quick.hide();
+  clearTimeout(quickFreeTimer);
+  quickFreeTimer = setTimeout(() => { if (quick && !quick.isDestroyed() && !quick.isVisible()) quick.destroy(); }, FREE_WINDOW_AFTER_MS);
+}
+
+function toggleQuickView({ demo = false } = {}) {
+  if (quick && !quick.isDestroyed() && quick.isVisible()) return hideQuickView();
+  // Clicking the tray icon while the pop-up is open first takes focus from it (which hides it);
+  // that same click mustn't open it again.
+  if (Date.now() - quickHiddenAt < 350) return;
+  if (quick && !quick.isDestroyed()) {
+    clearTimeout(quickFreeTimer);
+    quick.setBounds(quickViewBounds());
+    quick.show();
+    quick.focus();
+    quick.webContents.send('quick:shown');
+    return;
+  }
+  const bar = applyNativeTheme();
+  quick = new BrowserWindow({
+    ...quickViewBounds(),
+    frame: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    show: false,
+    title: 'Zero+ quick view',
+    backgroundColor: bar.color,
+    icon: iconPath(),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+      devTools: !app.isPackaged,
+    },
+  });
+  const q = quick;
+  q.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  q.webContents.on('will-attach-webview', (e) => e.preventDefault());
+  q.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  q.webContents.on('will-navigate', (e, url) => {
+    if (DEV_URL && url.startsWith(DEV_URL)) return;
+    if (!url.startsWith('file://')) e.preventDefault();
+  });
+  q.once('ready-to-show', () => { if (!q.isDestroyed()) { q.show(); q.focus(); } });
+  q.on('blur', hideQuickView);
+  q.on('closed', () => { if (quick === q) quick = null; });
+  const hash = demo ? 'quick-demo' : 'quick';
+  if (DEV_URL) q.loadURL(`${DEV_URL}#${hash}`);
+  else q.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), { hash });
 }
 
 function applyLoginItem() {
@@ -505,6 +587,14 @@ function registerIpc() {
   handle('app:clearOutages', () => { store.clearOutages(); return true; });
   handle('app:testNotification', () => { notify('Zero+ alerts are on', 'This is how network alerts will look.', 'application'); return true; });
   handle('app:checkNow', async () => { await monitor.tick(); return true; });
+  // Quick view: open the full window (optionally on a page), close the pop-up, or (test copies
+  // only) open it in demo mode.
+  handle('quick:openMain', (page) => { hideQuickView(); showWindow(typeof page === 'string' ? page : undefined); return true; });
+  handle('quick:close', () => { hideQuickView(); return true; });
+  handle('quick:open', (demo) => {
+    toggleQuickView({ demo: !!demo && (!app.isPackaged || !!process.env.ZEROPLUS_DATA_DIR) });
+    return true;
+  });
   // Save / open text files (backups) through the normal Windows dialogs.
   handle('app:saveFile', async (defaultName, content, kind) => {
     const ext = /^[a-z0-9]{1,5}$/i.test(String(kind?.ext ?? '')) ? String(kind.ext) : 'json';

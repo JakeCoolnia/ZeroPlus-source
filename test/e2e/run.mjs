@@ -44,6 +44,7 @@ try {
   await new Promise((r) => setTimeout(r, 2500));
   failed += run('signin-windows.mjs', shots) ? 1 : 0; // first: needs the sign-in page
   failed += run('features.mjs', shots, data) ? 1 : 0;
+  failed += run('quick-view.mjs') ? 1 : 0;
   failed += run('local-data.mjs') ? 1 : 0;
   failed += run('pages-and-themes.mjs', '6', data) ? 1 : 0;
   failed += run('leaks-overlays.mjs') ? 1 : 0;

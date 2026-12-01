@@ -5,7 +5,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping make Zero+ better! Please don't include passwords, email addresses, phone numbers or your public IP address.
+        Thanks for helping make Zero+ better!
+
+        > [!WARNING]
+        > **This page is public: anyone on the internet can read it.**
+        > Don't type your **email address, phone number, passwords, sign-in codes** or public IP address anywhere in this form. They aren't needed to fix the problem.
+
+        **Sign-in problem?** In Zero+, the error on the sign-in page has a **Copy sign-in details** link (or use **Report this problem**). Paste that instead: it shows what eero answered without your email, number or codes.
   - type: input
     id: version
     attributes:
@@ -42,7 +48,7 @@ body:
     id: what
     attributes:
       label: What happened?
-      description: Which page were you on, and what did you see?
+      description: Which page were you on, and what did you see? Please don't include your email address or phone number. For sign-in problems, paste the copied sign-in details here.
     validations:
       required: true
   - type: textarea
@@ -61,10 +67,10 @@ body:
     id: report
     attributes:
       label: Diagnostic report (optional)
-      description: In Zero+, go to Settings → Troubleshooting → Copy diagnostic report and paste it here. It doesn't contain passwords, but check it for anything you'd rather not share.
+      description: In Zero+, go to Settings → Troubleshooting → Copy diagnostic report and paste it here. Emails and phone numbers are hidden automatically and it has no passwords, but check it for anything you'd rather not share (it includes your network's name).
       render: json
   - type: textarea
     id: screenshots
     attributes:
       label: Screenshots (optional)
-      description: Drag images here. Blur anything personal first.
+      description: Drag images here. Blur or crop out anything personal first, such as your email, phone number or address.

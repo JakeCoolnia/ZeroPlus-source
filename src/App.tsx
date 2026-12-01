@@ -249,7 +249,14 @@ function NotificationsBell() {
   const { nid } = useApp();
   const { data: unread } = useHasUnread();
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<'list' | 'settings'>('list');
+  // Remembers History / Alert settings between openings (and restarts) on this PC.
+  const [tab, setTabState] = useState<'list' | 'settings'>(() => {
+    try { return localStorage.getItem('zeroplus.notificationsTab') === 'settings' ? 'settings' : 'list'; } catch { return 'list'; }
+  });
+  const setTab = (t: 'list' | 'settings') => {
+    setTabState(t);
+    try { localStorage.setItem('zeroplus.notificationsTab', t); } catch { /* not important */ }
+  };
   const { data: items, loading } = useNotifications();
   const { data: settings } = useNotificationSettings();
   const { run, busy } = useAction();

@@ -213,6 +213,10 @@ export default function Application() {
             <SettingRow title="Keep running in the tray" desc="Closing the window hides Zero+ to the system tray so alerts keep working. Quit from the tray icon.">
               <Toggle checked={prefs.keepInTray} onChange={(v) => updatePrefs({ keepInTray: v })} label="Keep in tray" />
             </SettingRow>
+            <SettingRow title="Clicking the tray icon" desc="Quick view shows internet, eeros, devices, profile pausing and a speed test in a small pop-up. Right-click the icon for more.">
+              <Select value={prefs.trayClick ?? 'quick'} onChange={(v) => updatePrefs({ trayClick: v as 'quick' | 'window' })}
+                options={[{ value: 'quick', label: 'Opens quick view' }, { value: 'window', label: 'Opens Zero+' }]} />
+            </SettingRow>
             <SettingRow title="Start when I sign in to Windows" desc="Opens hidden in the tray so alerts start right away.">
               <Toggle checked={prefs.startAtLogin} onChange={(v) => updatePrefs({ startAtLogin: v })} label="Start at login" />
             </SettingRow>

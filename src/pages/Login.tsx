@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Gauge, Info, KeyRound, Lock, Mail, MessageSquareText, Phone, Router, ShieldCheck, Sparkles, Wifi } from 'lucide-react';
 import { appApi, auth, isDesktop } from '../lib/api';
+import { redactText } from '../lib/redact';
 import { useApp } from '../state';
 import { Button, Field, Input, Notice, Segmented } from '../components/ui';
 import { BrandMark } from '../components/BrandMark';
@@ -88,7 +89,7 @@ function maskTarget(v: string) {
 }
 
 export default function Login() {
-  const { enterDemo, onSignedIn } = useApp();
+  const { enterDemo, onSignedIn, confirm } = useApp();
   const [step, setStep] = useState<'id' | 'code'>('id');
   const [method, setMethod] = useState<'email' | 'phone'>('email');
   const [identifier, setIdentifier] = useState('');
@@ -199,13 +200,28 @@ export default function Login() {
     const [info, log] = await Promise.all([appApi.info().catch(() => null), appApi.apiLog().catch(() => [])]);
     const steps = (log as any[]).filter((l) => /\/login/.test(l.path)).slice(0, 8).reverse()
       .map((l) => `${l.time?.slice(11, 19) ?? ''} ${l.method} ${l.path} → ${l.status || 'no answer'}${l.error ? ` (${l.error})` : ''} ${l.ms ?? ''}ms`);
-    return [
+    return redactText([
       `Zero+ ${info?.version ?? '?'} · Windows ${info?.osRelease ?? '?'} · ${info?.locale ?? navigator.language}`,
       `Method: ${sentTo ? (sentTo.includes('@') ? 'email' : 'mobile') : method}${method === 'phone' ? ` · country ${country}` : ''}${sentTo ? ` · to ${maskTarget(sentTo)}` : ''}`,
       `Problem: ${error ?? '—'}${reference ? ` [${reference}]` : ''}`,
       'Sign-in requests:',
       ...(steps.length ? steps : ['(none recorded)']),
-    ].join('\n');
+    ].join('\n'));
+  };
+
+  /** Opens a GitHub bug report for a sign-in problem, after a reminder that it's public. */
+  const reportSignIn = async () => {
+    const ok = await confirm({
+      title: 'Bug reports on GitHub are public',
+      body: <>Anyone can read what you post there. <b>Don’t type your email address, phone number or sign-in codes into the report.</b> Your sign-in details are copied for you without them; paste them into the “What happened?” box.</>,
+      confirmLabel: 'Open GitHub',
+    });
+    if (!ok) return;
+    const [info, details] = await Promise.all([appApi.info().catch(() => null), signInDetails()]);
+    await appApi.copy(details).catch(() => {});
+    const build = Number(String(info?.osRelease ?? '').split('.')[2]) || 0;
+    const q = new URLSearchParams({ template: 'bug_report.yml', title: 'Sign-in problem', version: info?.version ?? '', windows: build >= 22000 ? 'Windows 11' : build ? 'Windows 10' : 'Other' });
+    await appApi.openExternal(`https://github.com/JakeCoolnia/ZeroPlus/issues/new?${q}`).catch(() => {});
   };
 
   const errorBlock = error && (
@@ -216,6 +232,7 @@ export default function Login() {
         <button type="button" className="linklike" onClick={async () => { await appApi.copy(await signInDetails()).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 1800); }}>
           {copied ? 'Copied' : 'Copy sign-in details'}
         </button>
+        <button type="button" className="linklike" onClick={reportSignIn}>Report this problem</button>
       </div>
     </div>
   );

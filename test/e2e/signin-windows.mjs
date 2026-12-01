@@ -38,6 +38,21 @@ out.phone = await main.run(`const W = (ms) => new Promise(r => setTimeout(r, ms)
   const countries = document.querySelectorAll('.login-country option').length;
   [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Email').click(); await W(200);
   return { au, us, otherNeedsPlus, otherIntl, countries };`);
+// A sign-in error offers "Report this problem", which warns that GitHub is public first.
+out.report = await main.run(`const W = (ms) => new Promise(r => setTimeout(r, ms));
+  const set = (el, v) => { Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+  set(document.querySelector('input[type=email]'), 'not-an-email'); await W(100);
+  // (requestSubmit would stop at the browser's own email check; send the submit Zero+ handles.)
+  document.querySelector('.login-form form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await W(300);
+  const link = [...document.querySelectorAll('.login-error button')].find(b => /Report this problem/.test(b.textContent));
+  const copy = [...document.querySelectorAll('.login-error button')].some(b => /Copy sign-in details/.test(b.textContent));
+  link?.click(); await W(400);
+  const m = document.querySelector('.modal');
+  const r = { link: !!link, copy, title: m?.querySelector('h3')?.textContent, warns: /email address, phone number/.test(m?.textContent ?? '') };
+  [...(m?.querySelectorAll('button') ?? [])].find(b => b.textContent.trim() === 'Cancel')?.click(); await W(300);
+  r.closed = !document.querySelector('.modal');
+  set(document.querySelector('input[type=email]'), ''); await W(100);
+  return r;`);
 
 for (const [kind, label, host] of [['amazon', 'Sign in with Amazon', 'amazon.com'], ['website', 'eero’s website', 'eero.com']]) {
   await main.run(`[...document.querySelectorAll('button')].find(b => b.textContent.includes(${JSON.stringify(label)})).click(); return 1`);
@@ -72,7 +87,9 @@ for (const [kind, label, host] of [['amazon', 'Sign in with Amazon', 'amazon.com
 }
 console.log(JSON.stringify(out, null, 1));
 const p = out.phone ?? {};
-const ok = out.loginPage?.amazonButton && out.loginPage?.websiteLink && p.au && p.us && p.otherNeedsPlus && p.otherIntl && p.countries > 20 && ['amazon', 'website'].every((k) => {
+const rp = out.report ?? {};
+const reportOk = rp.link && rp.copy && rp.title === 'Bug reports on GitHub are public' && rp.warns && rp.closed;
+const ok = out.loginPage?.amazonButton && out.loginPage?.websiteLink && p.au && p.us && p.otherNeedsPlus && p.otherIntl && p.countries > 20 && reportOk && ['amazon', 'website'].every((k) => {
   const r = out[k];
   return r?.opened && r.hasSignInForm && r.blockedOtherSite && !r.userAgentHasElectron && r.afterClose?.error === null && r.afterClose?.buttonsBack;
 });

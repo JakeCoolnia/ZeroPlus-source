@@ -16,7 +16,7 @@ const DEFAULT_PREFS: Prefs = {
   keepInTray: true, startAtLogin: false, alertsEnabled: true, alertInternet: true, alertEeroOffline: true, alertNewDevice: true,
   alertPresence: true, alertDataCap: true, watched: [], capGB: 0, capResetDay: 1,
   quietHours: false, quietStart: '22:00', quietEnd: '07:00', quietAllowInternet: true, speedSchedule: 0,
-  historyDays: 90, hardwareAcceleration: true,
+  historyDays: 90, hardwareAcceleration: true, trayClick: 'quick',
 };
 
 interface Ctx {

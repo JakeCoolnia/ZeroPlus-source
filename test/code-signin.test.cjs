@@ -139,11 +139,14 @@ test('a token eero sends that could break the cookie header is ignored', async (
   await assert.rejects(c.login('me@example.com'), /didn’t start the sign-in/);
 });
 
-test('signed-in requests keep the headers existing sessions use', async () => {
+test('signed-in requests use the same honest app name, never the eero iPhone app', async () => {
   const calls = fakeFetch(() => ({ json: { data: { ok: 1 } } }));
-  const c = new EeroClient({ getToken: () => 'sess', setToken() {}, signInUserAgent: UA });
+  const c = new EeroClient({ getToken: () => 'sess', setToken() {}, userAgent: UA });
   await c.request('GET', '/2.2/account');
   assert.equal(calls[0].headers.Cookie, 's=sess');
   assert.equal(calls[0].headers['X-User-Token'], 'sess');
-  assert.notEqual(calls[0].headers['User-Agent'], UA);
+  assert.equal(calls[0].headers['User-Agent'], UA);
+  const d = new EeroClient({ getToken: () => 'sess', setToken() {} });
+  await d.request('GET', '/2.2/account');
+  assert.doesNotMatch(calls[1].headers['User-Agent'], /eero-ios|iPhone/);
 });

@@ -211,6 +211,46 @@ const panel = await run(`${H}
 check('Notifications panel sits below the title bar, on its own layer, never a drag area', panel?.opened && panel.onBody && panel.top >= 44 && panel.xClearOfWindowButtons && panel.noDrag, panel);
 check('Notifications panel closes with Back, Close, X, a click outside and Esc', panel?.back && panel.closeButton && panel.x && panel.outside && panel.escape, panel);
 
+// Keyboard: real Tab presses (sent through DevTools) stay inside the open panel; closing it
+// hands focus back to the bell.
+const tabKey = async (shift = false) => {
+  const base = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: shift ? 8 : 0 };
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+  await wait(40);
+};
+await run(`${H} document.querySelector('button[title=Notifications]').focus(); document.querySelector('button[title=Notifications]').click(); await W(500); return 1`);
+const inside = [];
+inside.push(await run(`return !!document.activeElement?.closest('.drawer')`));
+for (let i = 0; i < 14; i++) { await tabKey(); inside.push(await run(`return !!document.activeElement?.closest('.drawer')`)); }
+for (let i = 0; i < 6; i++) { await tabKey(true); inside.push(await run(`return !!document.activeElement?.closest('.drawer')`)); }
+await run(`${H} key('Escape'); await W(300); return 1`);
+const backToBell = await run(`return document.activeElement?.getAttribute('title')`);
+check('Tab and Shift+Tab stay inside an open panel', inside.every(Boolean), inside);
+check('Closing a panel puts focus back where it was', backToBell === 'Notifications', backToBell);
+
+// Notifications remembers its tab between openings.
+const tabMemory = await run(`${H}
+  const open = async () => { document.querySelector('button[title=Notifications]').click(); await W(500); };
+  const current = () => document.querySelector('.drawer .segmented button[aria-pressed=true], .drawer .segmented .active, .drawer [aria-selected=true]')?.textContent?.trim();
+  await open(); btn(/^Alert settings$/, document.querySelector('.drawer')).click(); await W(300); key('Escape'); await W(300);
+  await open(); const remembered = current(); const hasToggles = !!document.querySelector('.drawer .setting-row, .drawer .toggle, .drawer [role=switch]');
+  btn(/^History$/, document.querySelector('.drawer')).click(); await W(200); key('Escape'); await W(300);
+  await open(); const back = current(); key('Escape'); await W(300);
+  return { remembered, hasToggles, back };`);
+check('Notifications reopens on the tab you last used', tabMemory?.remembered === 'Alert settings' && tabMemory.back === 'History', tabMemory);
+
+// Report a problem warns that GitHub is public before anything is copied or opened.
+const report = await run(`${H}
+  await nav('Troubleshooting'); await W(400);
+  btn(/Report a problem/).click(); await W(400);
+  const m = document.querySelector('.modal');
+  const r = { title: m?.querySelector('h3')?.textContent, warns: /email address, phone number/.test(m?.textContent ?? ''), focusInDialog: !!document.activeElement?.closest('.modal') };
+  btn(/^Cancel$/, m).click(); await W(300);
+  r.closed = !document.querySelector('.modal');
+  return r;`);
+check('Report a problem first warns that GitHub is public (and Cancel stops it)', report?.title === 'Bug reports on GitHub are public' && report.warns && report.focusInDialog && report.closed, report);
+
 // --- Window memory
 await send('Emulation.clearDeviceMetricsOverride');
 // Electron lets the page move and resize its own window; the main process saves the result.

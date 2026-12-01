@@ -66,6 +66,12 @@ export interface Bridge {
     /** Delete everything Zero+ recorded on this PC (not settings or the sign-in). */
     clearLocalData?(): Promise<BridgeResult<boolean>>;
   };
+  quick?: {
+    openMain(page?: string): Promise<BridgeResult<boolean>>;
+    close(): Promise<BridgeResult<boolean>>;
+    open(demo?: boolean): Promise<BridgeResult<boolean>>;
+    onShown(cb: () => void): () => void;
+  };
   updater: {
     state(): Promise<BridgeResult<UpdaterState>>;
     check(): Promise<BridgeResult<{ version: string | null }>>;
@@ -105,6 +111,8 @@ export interface Prefs {
   historyDays: number;
   /** Graphics acceleration (off helps PCs with display glitches; applies after a restart). */
   hardwareAcceleration: boolean;
+  /** What clicking the tray icon does: the quick view pop-up, or open the Zero+ window. */
+  trayClick: 'quick' | 'window';
 }
 export interface UpdaterState {
   status: 'idle' | 'checking' | 'available' | 'none' | 'downloading' | 'downloaded' | 'error';

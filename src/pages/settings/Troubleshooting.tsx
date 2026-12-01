@@ -6,6 +6,7 @@ import {
 import { useAction, useAlive, useApp, useDevices, useEeros, useGuard, useNetwork, useSupport, useUpdates, useUsage24h } from '../../state';
 import { appApi, bridge, eero, isDesktop, unwrap, type ApiLogEntry, type ErrorLogEntry, type NetcheckResult } from '../../lib/api';
 import { deviceName, isOnline, signalBars, speedValue, timeAgo } from '../../lib/format';
+import { redactValue } from '../../lib/redact';
 import { Badge, Button, Card, Empty, KV, PageHeader, Select, SettingRow, StatusDot, cx } from '../../components/ui';
 
 const SYMPTOMS = [
@@ -59,7 +60,7 @@ function useDiagnostics() {
 }
 
 export default function Troubleshooting() {
-  const { nid, speedtest, refreshAll, toast, mode, account, go, prefs } = useApp();
+  const { nid, speedtest, refreshAll, toast, mode, account, go, prefs, confirm } = useApp();
   const { data: net } = useNetwork();
   const { data: eeros } = useEeros();
   const { data: devices } = useDevices();
@@ -167,7 +168,8 @@ export default function Troubleshooting() {
 
   const issues = health.filter((c) => c.tone === 'bad' || c.tone === 'warn').length;
 
-  const report = () => JSON.stringify({
+  // Emails and phone numbers are hidden, so the report is safe to paste somewhere public.
+  const report = () => JSON.stringify(redactValue({
     generated: new Date().toISOString(),
     mode,
     network: net && { name: net.name, status: net.status, isp_up: net.health?.internet?.isp_up, isp: net.geo_ip?.isp, speed: { down: speedValue(net.speed?.down), up: speedValue(net.speed?.up), date: net.speed?.date }, last_reboot: net.last_reboot, wpa3: net.wpa3, band_steering: net.band_steering, upnp: net.upnp, ipv6: net.ipv6_upstream, sqm: net.sqm },
@@ -179,13 +181,19 @@ export default function Troubleshooting() {
     // Errors inside Zero+ itself (errors.log), newest last, without long stack traces.
     recentAppErrors: appErrors.slice(-10).map((e) => ({ at: e.at, where: e.where, message: e.message, stack: e.stack?.split(/\r?\n/).slice(0, 4).join(' | ') })),
     accountNetworks: account?.networks?.count,
-  }, null, 2);
+  }), null, 2);
 
   /**
    * Opens a new bug report on GitHub with the version, Windows and eero models filled in. The
    * diagnostic report goes on the clipboard (not in the link) so you can check it before pasting.
    */
   const reportProblem = async () => {
+    const proceed = await confirm({
+      title: 'Bug reports on GitHub are public',
+      body: <>Anyone can read what you post there. <b>Don’t include your email address, phone number, passwords or sign-in codes.</b> Your diagnostic report is copied for you with emails and phone numbers already hidden; check it before you paste.</>,
+      confirmLabel: 'Open GitHub',
+    });
+    if (!proceed) return;
     const info = await appApi.info().catch(() => null);
     const build = Number(String(info?.osRelease ?? '').split('.')[2]) || 0;
     const q = new URLSearchParams({
@@ -196,7 +204,7 @@ export default function Troubleshooting() {
     });
     await appApi.copy(report()).catch(() => {});
     await appApi.openExternal(`https://github.com/JakeCoolnia/ZeroPlus/issues/new?${q}`).catch(() => {});
-    toast('Your diagnostic report is copied. Paste it into the “Diagnostic report” box after checking it (it includes your network’s name).', 'info');
+    toast('Your diagnostic report is copied (emails and phone numbers hidden). Paste it into the “Diagnostic report” box after checking it; it includes your network’s name.', 'info');
   };
 
   return (
