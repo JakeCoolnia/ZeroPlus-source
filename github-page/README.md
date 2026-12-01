@@ -29,6 +29,18 @@
 
 ---
 
+## 📑 Contents
+
+- ✨ **[Highlights](#-highlights)**
+- 🧭 **[Everything Zero+ can do](#-everything-zero-can-do)**: [Quick search](#-quick-search) · [Overview](#-overview) · [Devices](#-devices) · [Network map](#️-network-map) · [Profiles](#‍‍-profiles) · [eeros](#-eeros) · [Signal](#-signal) · [Activity](#-activity) · [Internet](#-internet) · [Settings](#️-settings) · [Troubleshooting](#-troubleshooting) · [Alerts and tray](#-desktop-alerts-and-system-tray)
+- 🔐 **[How it works](#-how-it-works)**: [Automatic updates](#-automatic-updates)
+- 🛡️ **[Privacy and security](#️-privacy-and-security)**: [Sign-in methods](#-how-each-sign-in-works) · [How it's protected](#-how-your-sign-in-is-protected) · [What it connects to](#-what-zero-connects-to) · [What stays on your PC](#-what-stays-on-your-pc) · [Bug reports](#-bug-reports) · [Honest limits](#️-the-honest-limits) · [Check it yourself](#-check-it-yourself)
+- 💻 **[Install](#-install)**
+- ❓ **[FAQ](#-faq)**
+- 📜 **[Licence](#-licence)** · ⚠️ **[Unofficial app](#️-unofficial-app)**
+
+---
+
 ## ✨ Highlights
 
 | | | |
@@ -40,6 +52,8 @@
 | 🎨 **Themes**<br><sub>Dark, light, OLED black or match Windows, any accent</sub> | ⏰ **Wake-on-LAN**<br><sub>Wake sleeping PCs, consoles and NAS drives</sub> | 📉 **Outage log**<br><sub>Every internet drop, timed and ready to export</sub> |
 | 🔍 **Quick search**<br><sub>Ctrl+K to find any device, setting or action</sub> | ⏱️ **Automatic speed tests**<br><sub>Scheduled tests and a report for your provider</sub> | 🕒 **Device timelines**<br><sub>When each device was online, plus your own notes</sub> |
 | 🔑 **Sign in with Amazon** <sup>NEW</sup><br><sub>Including Amazon two-step verification</sub> | ☁️ **Works through outages** <sup>NEW</sup><br><sub>Says what's down and keeps your last data</sub> | 🧠 **Light in the background** <sup>NEW</sup><br><sub>Frees its memory while it sits in the tray</sub> |
+
+<p align="right"><sub><a href="#-contents">↑ Back to contents</a></sub></p>
 
 ---
 
@@ -287,6 +301,8 @@ Click an alert to jump to the right page. You can also see eero's own notificati
 
 While the internet is down or an eero is offline, the **tray icon and taskbar button show a red dot**, and hovering the tray icon says what's wrong. **Quiet hours** keep alerts silent overnight.
 
+<p align="right"><sub><a href="#-contents">↑ Back to contents</a></sub></p>
+
 ---
 
 ## 🔐 How it works
@@ -327,6 +343,8 @@ sequenceDiagram
 After each update, Zero+ shows a short **What's new** list grouped into ✨ New, 🚀 Improved, 🔄 Changed and 🛠️ Fixed:
 
 <img src="docs/screenshots/whats-new.png" alt="What's new window after an update" width="100%">
+
+<p align="right"><sub><a href="#-contents">↑ Back to contents</a></sub></p>
 
 ---
 
@@ -409,6 +427,8 @@ Everything lives in `%APPDATA%\Zero+`, on your PC only:
 
   Upper or lower case doesn't matter. If they don't match, don't run the file.
 
+<p align="right"><sub><a href="#-contents">↑ Back to contents</a></sub></p>
+
 ---
 
 ## 💻 Install
@@ -425,6 +445,8 @@ Everything lives in `%APPDATA%\Zero+`, on your PC only:
 Your settings and sign-in are kept in `%APPDATA%\Zero+` and survive updates and reinstalls.
 
 📝 See what's changed in each version in the [changelog](CHANGELOG.md). Found a bug or have an idea? [Open an issue](https://github.com/JakeCoolnia/ZeroPlus/issues/new/choose).
+
+<p align="right"><sub><a href="#-contents">↑ Back to contents</a></sub></p>
 
 ---
 
@@ -478,6 +500,8 @@ Sign out in Zero+ (this also ends the session with eero), then uninstall it from
 Yes. If your account manages several networks, switch between them from the network picker at the top of the sidebar.
 </details>
 
+<p align="right"><sub><a href="#-contents">↑ Back to contents</a></sub></p>
+
 ---
 
 ## 📜 Licence
@@ -486,8 +510,12 @@ Zero+ is free software, licensed under the [GNU General Public License v3.0 or l
 
 🧑‍💻 **Source code:** the full source is at **[JakeCoolnia/ZeroPlus-source](https://github.com/JakeCoolnia/ZeroPlus-source)**. Anyone can check exactly what Zero+ does with their eero sign-in (see [Privacy and security](#️-privacy-and-security)), build it themselves, or suggest improvements.
 
+<p align="right"><sub><a href="#-contents">↑ Back to contents</a></sub></p>
+
 ## ⚠️ Unofficial app
 
 Zero+ uses eero's unofficial cloud API, the same one the eero mobile app talks to. It isn't made, endorsed or supported by eero or Amazon, and features may stop working if eero changes its service. eero is a trademark of eero LLC.
+
+<p align="right"><sub><a href="#-contents">↑ Back to contents</a></sub></p>
 
 <p align="center"><sub>Made with ⚡ for eero owners who live on their PC.</sub></p>
