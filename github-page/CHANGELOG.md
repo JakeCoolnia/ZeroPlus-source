@@ -2,6 +2,20 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.3.2] - 2026-12-01
+
+### Fixed
+- 🔑 **Email and mobile sign-in**: sign-in requests now match a community desktop client whose code sign-in is known to work (form body, an honest app name, the pending token only as eero's `s` cookie, no extra headers). Signed-in requests are unchanged.
+- 🚪 **Getting stuck in the notifications panel**: side panels (notifications, device details and others) were drawn under Windows' window buttons, hiding their close button, and the strip above them was a window-drag area. They now open below the title bar, with a **Back** button, a **Close** button, click-outside-to-close everywhere, and Esc.
+
+### Added
+- 🌍 Country picker for mobile numbers, with a preview of the exact number eero will text.
+- 📋 Sign-in errors show a short reference (eero's error code and HTTP status) and a **Copy sign-in details** link (no codes, tokens or full addresses).
+
+### Changed
+- 🔢 One code box that accepts any 4–10 digit code; pasting a code signs in straight away.
+- 💬 Plain-English messages for wrong or expired codes, too many attempts, eero outages and addresses eero doesn't recognise (with a pointer to Sign in with Amazon).
+
 ## [1.3.1] - 2026-11-30
 
 ### Changed

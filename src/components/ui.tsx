@@ -1,5 +1,6 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
-import { AlertTriangle, Check, Copy, Eye, EyeOff, Info, Loader2, X, type LucideIcon } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, ArrowLeft, Check, Copy, Eye, EyeOff, Info, Loader2, X, type LucideIcon } from 'lucide-react';
 import { appApi } from '../lib/api';
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -229,17 +230,18 @@ export function Modal({ open, title, onClose, children, footer, width = 520 }: {
     return () => window.removeEventListener('keydown', k);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" style={{ width }} role="dialog" aria-modal="true">
         <header className="modal-head">
           <h3>{title}</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={16} /></button>
+          <button className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)"><X size={16} /></button>
         </header>
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -251,17 +253,26 @@ export function Drawer({ open, title, onClose, children, footer }: { open: boole
     return () => window.removeEventListener('keydown', k);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  // Rendered on <body> (not inside the draggable top bar) and kept below the title bar, so
+  // Windows' own minimise/maximise/close buttons never cover the panel's way out.
+  return createPortal(
     <div className="overlay overlay-drawer" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside className="drawer" role="dialog" aria-modal="true">
         <header className="modal-head">
-          <h3>{title}</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={16} /></button>
+          <div className="drawer-title">
+            <button className="icon-btn" onClick={onClose} aria-label="Back" title="Back"><ArrowLeft size={16} /></button>
+            <h3>{title}</h3>
+          </div>
+          <button className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)"><X size={16} /></button>
         </header>
         <div className="drawer-body">{children}</div>
-        {footer && <footer className="modal-foot">{footer}</footer>}
+        <footer className="modal-foot">
+          <Button variant="ghost" className="drawer-close" onClick={onClose}>Close</Button>
+          {footer}
+        </footer>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -1,16 +1,37 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Gauge, Info, KeyRound, Lock, Mail, MessageSquareText, Phone, Router, ShieldCheck, Sparkles, Wifi } from 'lucide-react';
-import { auth, isDesktop } from '../lib/api';
+import { appApi, auth, isDesktop } from '../lib/api';
 import { useApp } from '../state';
 import { Button, Field, Input, Notice, Segmented } from '../components/ui';
 import { BrandMark } from '../components/BrandMark';
 
-/** Country calling codes and example numbers for the regions most eero owners are in. */
-const REGIONS: Record<string, { cc: string; example: string }> = {
-  AU: { cc: '61', example: '0412 345 678' }, NZ: { cc: '64', example: '021 123 4567' },
-  GB: { cc: '44', example: '07700 900123' }, IE: { cc: '353', example: '085 123 4567' },
-  US: { cc: '1', example: '(555) 123-4567' }, CA: { cc: '1', example: '(555) 123-4567' },
-};
+/** Country calling codes (with an example local mobile number) for the country picker. */
+const COUNTRIES: { id: string; name: string; cc: string; example: string }[] = [
+  { id: 'AU', name: 'Australia', cc: '61', example: '0412 345 678' },
+  { id: 'NZ', name: 'New Zealand', cc: '64', example: '021 123 4567' },
+  { id: 'US', name: 'United States', cc: '1', example: '(555) 123-4567' },
+  { id: 'CA', name: 'Canada', cc: '1', example: '(555) 123-4567' },
+  { id: 'GB', name: 'United Kingdom', cc: '44', example: '07700 900123' },
+  { id: 'IE', name: 'Ireland', cc: '353', example: '085 123 4567' },
+  { id: 'DE', name: 'Germany', cc: '49', example: '01512 3456789' },
+  { id: 'FR', name: 'France', cc: '33', example: '06 12 34 56 78' },
+  { id: 'NL', name: 'Netherlands', cc: '31', example: '06 12345678' },
+  { id: 'BE', name: 'Belgium', cc: '32', example: '0470 12 34 56' },
+  { id: 'ES', name: 'Spain', cc: '34', example: '612 34 56 78' },
+  { id: 'IT', name: 'Italy', cc: '39', example: '312 345 6789' },
+  { id: 'SE', name: 'Sweden', cc: '46', example: '070 123 45 67' },
+  { id: 'NO', name: 'Norway', cc: '47', example: '412 34 567' },
+  { id: 'DK', name: 'Denmark', cc: '45', example: '20 12 34 56' },
+  { id: 'FI', name: 'Finland', cc: '358', example: '041 2345678' },
+  { id: 'AT', name: 'Austria', cc: '43', example: '0664 123456' },
+  { id: 'CH', name: 'Switzerland', cc: '41', example: '078 123 45 67' },
+  { id: 'MX', name: 'Mexico', cc: '52', example: '55 1234 5678' },
+  { id: 'JP', name: 'Japan', cc: '81', example: '090-1234-5678' },
+  { id: 'SG', name: 'Singapore', cc: '65', example: '8123 4567' },
+  { id: 'IN', name: 'India', cc: '91', example: '81234 56789' },
+  { id: 'ZA', name: 'South Africa', cc: '27', example: '071 123 4567' },
+];
+const OTHER = { id: 'other', name: 'Other (type + and the country code)', cc: '', example: '+61 412 345 678' };
 /**
  * This PC's country. The time zone is the better clue (many Australians run Windows in
  * English (US)), with the display language as a fallback.
@@ -25,27 +46,37 @@ const REGION = (() => {
     return new Intl.Locale(navigator.language).maximize().region ?? '';
   } catch { return ''; }
 })();
-const LOCAL = REGIONS[REGION];
+const DEFAULT_COUNTRY = COUNTRIES.find((c) => c.id === REGION)?.id ?? 'other';
+const countryOf = (id: string) => COUNTRIES.find((c) => c.id === id) ?? OTHER;
 
 /**
- * Turn a phone number into international format (+61412345678) using this PC's region:
+ * Turn a phone number into international format (+61412345678) using the chosen country:
  * "0412 345 678" in Australia, "(555) 123-4567" in the US. Numbers starting with + or 00 are
- * taken as already international.
+ * taken as already international, whatever country is picked.
  */
-function normalizePhone(raw: string): string | null {
+function normalizePhone(raw: string, countryId: string): string | null {
   const v = raw.trim();
-  if (v.startsWith('+')) return `+${v.replace(/\D/g, '')}`;
   const d = v.replace(/\D/g, '');
-  if (d.startsWith('00')) return `+${d.slice(2)}`;
-  if (!LOCAL) return null;
-  if (LOCAL.cc === '1') {
-    if (d.length === 10) return `+1${d}`;
-    if (d.length === 11 && d.startsWith('1')) return `+${d}`;
-    return null;
+  let out: string | null = null;
+  if (v.startsWith('+')) out = `+${d}`;
+  else if (d.startsWith('00')) out = `+${d.slice(2)}`;
+  else {
+    const c = countryOf(countryId);
+    if (!c.cc) return null;
+    if (c.cc === '1') out = d.length === 10 ? `+1${d}` : d.length === 11 && d.startsWith('1') ? `+${d}` : null;
+    else if (d.startsWith('0')) out = `+${c.cc}${d.replace(/^0+/, '')}`;
+    else if (d.startsWith(c.cc) && d.length >= c.cc.length + 8) out = `+${d}`;
+    else out = `+${c.cc}${d}`;
   }
-  if (d.startsWith('0')) return `+${LOCAL.cc}${d.slice(1)}`;
-  if (d.startsWith(LOCAL.cc)) return `+${d}`;
-  return null;
+  // E.164: a country code then the number, 8 to 15 digits in all.
+  return out && /^\+[1-9]\d{7,14}$/.test(out) ? out : null;
+}
+
+/** "+61412345678" → "+61 412 345 678", just so people can check the number that is sent. */
+function prettyPhone(e164: string, countryId: string) {
+  const cc = countryOf(countryId).cc;
+  if (!cc || !e164.startsWith(`+${cc}`)) return e164;
+  return `+${cc} ${e164.slice(cc.length + 1).replace(/(\d{3})(?=\d{3})/g, '$1 ')}`;
 }
 
 function maskTarget(v: string) {
@@ -61,8 +92,9 @@ export default function Login() {
   const [step, setStep] = useState<'id' | 'code'>('id');
   const [method, setMethod] = useState<'email' | 'phone'>('email');
   const [identifier, setIdentifier] = useState('');
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
   const [sentTo, setSentTo] = useState('');
-  const [code, setCode] = useState<string[]>(Array(6).fill(''));
+  const [code, setCode] = useState('');
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState<'send' | 'verify' | 'demo' | 'resend' | 'amazon' | 'website' | null>(null);
   const [outsideError, setOutsideError] = useState<string | null>(null);
@@ -80,8 +112,11 @@ export default function Login() {
     }
   };
   const [error, setError] = useState<string | null>(null);
+  /** eero's own error code for the last sign-in problem, shown small so people can report it. */
+  const [reference, setReference] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const refs = useRef<(HTMLInputElement | null)[]>([]);
+  const codeRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -89,16 +124,24 @@ export default function Login() {
     return () => clearTimeout(t);
   }, [cooldown]);
 
+  const showError = (err: any) => {
+    setError(err?.message || 'That didn’t work. Try again.');
+    setReference(err?.reference ?? (err?.code && err.code !== 'client' ? `${err.code}${err.status ? ` · HTTP ${err.status}` : ''}` : null));
+  };
+  const clearError = () => { setError(null); setReference(null); };
+
+  const phonePreview = method === 'phone' && identifier.trim() ? normalizePhone(identifier, country) : null;
+
   const send = async (e?: FormEvent) => {
     e?.preventDefault();
-    setError(null);
+    clearError();
     let value: string;
     if (method === 'email') {
       value = identifier.trim().toLowerCase();
       if (!/^\S+@\S+\.\S+$/.test(value)) return setError('Enter a valid email address.');
     } else {
-      const p = normalizePhone(identifier);
-      if (!p || p.replace(/\D/g, '').length < 8) return setError(`Enter your full mobile number${LOCAL ? `, like ${LOCAL.example}` : ' with its country code, like +61 412 345 678'}.`);
+      const p = normalizePhone(identifier, country);
+      if (!p) return setError(country === 'other' ? 'Enter your mobile number starting with + and your country code, like +61 412 345 678.' : `Enter your full mobile number, like ${countryOf(country).example}.`);
       value = p;
     }
     setBusy('send');
@@ -106,62 +149,76 @@ export default function Login() {
       await auth.login(value);
       setSentTo(value);
       setStep('code');
-      setCode(Array(6).fill(''));
+      setCode('');
       setCooldown(30);
-      setTimeout(() => refs.current[0]?.focus(), 50);
+      setTimeout(() => codeRef.current?.focus(), 50);
     } catch (err: any) {
-      setError(err.message);
+      showError(err);
     } finally {
       setBusy(null);
     }
   };
 
-  const verify = async (digits = code.join('')) => {
-    if (digits.length < 6) return;
-    setError(null);
+  const verify = async (digits = code) => {
+    if (digits.length < 4) return;
+    clearError();
     setBusy('verify');
     try {
       await auth.verify(digits, remember);
       await onSignedIn();
     } catch (err: any) {
-      setError(err.message);
-      setCode(Array(6).fill(''));
-      setTimeout(() => refs.current[0]?.focus(), 50);
+      showError(err);
+      setTimeout(() => { codeRef.current?.focus(); codeRef.current?.select(); }, 50);
     } finally {
       setBusy(null);
     }
   };
 
   const resend = async () => {
-    setError(null);
+    clearError();
     setBusy('resend');
     try {
       await auth.resend();
       setCooldown(30);
     } catch (err: any) {
-      setError(err.message);
+      showError(err);
     } finally {
       setBusy(null);
     }
   };
 
-  const setDigit = (i: number, v: string) => {
-    const d = v.replace(/\D/g, '');
-    if (d.length > 1) {
-      // pasted a whole code
-      const next = d.slice(0, 6).split('');
-      while (next.length < 6) next.push('');
-      setCode(next);
-      refs.current[Math.min(5, d.length)]?.focus();
-      if (d.length >= 6) verify(d.slice(0, 6));
-      return;
-    }
-    const next = [...code];
-    next[i] = d;
-    setCode(next);
-    if (d && i < 5) refs.current[i + 1]?.focus();
-    if (next.every(Boolean)) verify(next.join(''));
+  /** One box for the code: eero's codes are usually 6 digits, but any 4–10 digit code is accepted. */
+  const onCode = (v: string, pasted = false) => {
+    const d = v.replace(/\D/g, '').slice(0, 10);
+    setCode(d);
+    if (pasted && d.length >= 4) verify(d);
   };
+
+  /** What happened during sign-in, for a bug report. No codes, tokens or full addresses. */
+  const signInDetails = async () => {
+    const [info, log] = await Promise.all([appApi.info().catch(() => null), appApi.apiLog().catch(() => [])]);
+    const steps = (log as any[]).filter((l) => /\/login/.test(l.path)).slice(0, 8).reverse()
+      .map((l) => `${l.time?.slice(11, 19) ?? ''} ${l.method} ${l.path} → ${l.status || 'no answer'}${l.error ? ` (${l.error})` : ''} ${l.ms ?? ''}ms`);
+    return [
+      `Zero+ ${info?.version ?? '?'} · Windows ${info?.osRelease ?? '?'} · ${info?.locale ?? navigator.language}`,
+      `Method: ${sentTo ? (sentTo.includes('@') ? 'email' : 'mobile') : method}${method === 'phone' ? ` · country ${country}` : ''}${sentTo ? ` · to ${maskTarget(sentTo)}` : ''}`,
+      `Problem: ${error ?? '—'}${reference ? ` [${reference}]` : ''}`,
+      'Sign-in requests:',
+      ...(steps.length ? steps : ['(none recorded)']),
+    ].join('\n');
+  };
+
+  const errorBlock = error && (
+    <div className="login-error" role="alert">
+      <div className="field-error">{error}</div>
+      <div className="login-error-meta">
+        {reference && <span>Reference: <code>{reference}</code></span>}
+        <button type="button" className="linklike" onClick={async () => { await appApi.copy(await signInDetails()).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 1800); }}>
+          {copied ? 'Copied' : 'Copy sign-in details'}
+        </button>
+      </div>
+    </div>
+  );
 
   const unofficial = (
     <>
@@ -200,18 +257,25 @@ export default function Login() {
               {!isDesktop && (
                 <div style={{ marginBottom: 16 }}><Notice tone="warn" title="Browser preview">You can only sign in to eero from the Zero+ desktop app. You can still explore demo mode here.</Notice></div>
               )}
-              <Segmented<'email' | 'phone'> value={method} onChange={(m) => { setMethod(m); setIdentifier(''); setError(null); }}
+              <Segmented<'email' | 'phone'> value={method} onChange={(m) => { setMethod(m); setIdentifier(''); clearError(); }}
                 options={[{ value: 'email', label: 'Email' }, { value: 'phone', label: 'Mobile number' }]} />
               <div className="mt-16">
                 {method === 'email' ? (
-                  <Field label="Email address" error={error}>
+                  <Field label="Email address">
                     <div className="login-input"><Mail size={15} /><Input autoFocus type="email" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="you@example.com" autoComplete="username" disabled={!isDesktop} /></div>
                   </Field>
                 ) : (
-                  <Field label="Mobile number" error={error} hint={LOCAL ? `Local format like ${LOCAL.example} works, or start with + and your country code.` : 'Start with + and your country code, like +61 412 345 678.'}>
-                    <div className="login-input"><Phone size={15} /><Input autoFocus type="tel" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder={LOCAL?.example ?? '+61 412 345 678'} autoComplete="tel" disabled={!isDesktop} /></div>
+                  <Field label="Mobile number" hint={phonePreview ? `eero will text ${prettyPhone(phonePreview, country)}` : country === 'other' ? 'Start with + and your country code, like +61 412 345 678.' : `Local format like ${countryOf(country).example} works, or start with + and a country code.`}>
+                    <div className="login-phone">
+                      <select className="input login-country" value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country" disabled={!isDesktop}>
+                        {COUNTRIES.map((c) => <option key={c.id} value={c.id}>{c.name} (+{c.cc})</option>)}
+                        <option value={OTHER.id}>{OTHER.name}</option>
+                      </select>
+                      <div className="login-input"><Phone size={15} /><Input autoFocus type="tel" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder={countryOf(country).example} autoComplete="tel" disabled={!isDesktop} /></div>
+                    </div>
                   </Field>
                 )}
+                {errorBlock}
               </div>
               <label className="check">
                 <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
@@ -239,26 +303,17 @@ export default function Login() {
             </form>
           ) : (
             <form onSubmit={(e) => { e.preventDefault(); verify(); }}>
-              <button type="button" className="linklike row" style={{ marginBottom: 18, gap: 6 }} onClick={() => { setStep('id'); setError(null); }}>
+              <button type="button" className="linklike row" style={{ marginBottom: 18, gap: 6 }} onClick={() => { setStep('id'); clearError(); }}>
                 <ArrowLeft size={14} /> {sentTo.includes('@') ? 'Use a different email' : 'Use a different number'}
               </button>
               <span className="login-code-ico">{sentTo.includes('@') ? <Mail size={20} /> : <MessageSquareText size={20} />}</span>
               <h2>Enter your code</h2>
-              <p className="sub">eero {sentTo.includes('@') ? 'emailed' : 'texted'} a 6‑digit code to <b style={{ color: 'var(--text)' }}>{maskTarget(sentTo)}</b>.</p>
-              <div className="otp">
-                {code.map((c, i) => (
-                  <input key={i} ref={(el) => { refs.current[i] = el; }} value={c} inputMode="numeric" autoComplete={i === 0 ? 'one-time-code' : 'off'} maxLength={6} aria-label={`Digit ${i + 1}`}
-                    onChange={(e) => setDigit(i, e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Backspace' && !code[i] && i > 0) refs.current[i - 1]?.focus();
-                      if (e.key === 'ArrowLeft' && i > 0) refs.current[i - 1]?.focus();
-                      if (e.key === 'ArrowRight' && i < 5) refs.current[i + 1]?.focus();
-                    }} />
-                ))}
-              </div>
-              {error && <div className="field-error" style={{ marginTop: 10 }}>{error}</div>}
+              <p className="sub">eero {sentTo.includes('@') ? 'emailed' : 'texted'} a code to <b style={{ color: 'var(--text)' }}>{sentTo.includes('@') ? maskTarget(sentTo) : prettyPhone(sentTo, country)}</b>.</p>
+              <input ref={codeRef} className="login-code" value={code} inputMode="numeric" autoComplete="one-time-code" maxLength={14} aria-label="Verification code" placeholder="••••••"
+                onChange={(e) => onCode(e.target.value)} onPaste={(e) => { e.preventDefault(); onCode(e.clipboardData.getData('text'), true); }} />
+              {errorBlock}
               <div style={{ height: 20 }} />
-              <Button variant="primary" type="submit" icon={KeyRound} loading={busy === 'verify'} disabled={code.join('').length < 6}>
+              <Button variant="primary" type="submit" icon={KeyRound} loading={busy === 'verify'} disabled={code.length < 4}>
                 Verify and sign in
               </Button>
               <p className="login-foot">
@@ -273,12 +328,12 @@ export default function Login() {
                   <li>Codes can take 1–2 minutes. Check your spam folder or blocked-texts list.</li>
                   <li>
                     Use the exact phone or email shown in the eero app under Settings → Account.{' '}
-                    <button type="button" className="linklike" onClick={() => { setStep('id'); setMethod(sentTo.includes('@') ? 'phone' : 'email'); setIdentifier(''); setError(null); }}>
+                    <button type="button" className="linklike" onClick={() => { setStep('id'); setMethod(sentTo.includes('@') ? 'phone' : 'email'); setIdentifier(''); clearError(); }}>
                       {sentTo.includes('@') ? 'Try your mobile number' : 'Try your email instead'}
                     </button>
                   </li>
                   <li>
-                    <b>Signed up with “Login with Amazon”?</b> Texts don’t always arrive for these accounts. Email sign-in usually works.
+                    <b>Set up eero with Amazon?</b> Go back and use <b>Sign in with Amazon</b>; codes don’t always arrive for these accounts.
                   </li>
                 </ul>
               </details>

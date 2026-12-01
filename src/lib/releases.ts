@@ -17,6 +17,18 @@ export const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'changed', 'fixed'];
 
 export const RELEASES: Release[] = [
   {
+    version: '1.3.2',
+    date: '2026-12-01',
+    headline: 'Smoother email and mobile sign-in, and no more getting stuck in panels',
+    changes: [
+      { kind: 'fixed', title: 'Email and mobile sign-in', detail: 'Zero+ now asks eero for sign-in codes the same way other working desktop apps do, which fixes codes being refused or not arriving for some accounts.' },
+      { kind: 'fixed', title: 'Notifications and other side panels', detail: 'Their close button was hidden under Windows’ own window buttons. Panels now open below the title bar, with a Back button at the top, a Close button at the bottom, and a click anywhere outside (or Esc) to close.' },
+      { kind: 'improved', title: 'One box for your code', detail: 'Type or paste the code eero sends. Pasting signs you in straight away, and codes of any length eero uses are accepted.' },
+      { kind: 'new', title: 'Country picker for mobile numbers', detail: 'Pick your country and type your number the way you normally would. Zero+ shows the exact number eero will text before it sends.' },
+      { kind: 'improved', title: 'Clearer sign-in problems', detail: 'Wrong or expired codes, too many attempts, eero being down, or an address eero doesn’t know each get a plain explanation, with a short reference and “Copy sign-in details” for bug reports.' },
+    ],
+  },
+  {
     version: '1.3.1',
     date: '2026-11-30',
     headline: 'Up-to-date building blocks',

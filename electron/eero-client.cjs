@@ -32,6 +32,7 @@ const FRIENDLY = {
   'error.login.invalid': 'That phone number or email is not linked to an eero account.',
   'error.login.code.invalid': 'That verification code is not right. Check the code and try again.',
   'error.verify.invalid': 'That verification code is not right. Check the code and try again.',
+  'error.code.invalid': 'That verification code is not right. Check the code and try again.',
   'error.login.code.expired': 'That code has expired. Request a new one.',
   'error.session.invalid': 'Your eero session expired. Please sign in again.',
   'error.session.refresh': 'Your eero session expired. Please sign in again.',
@@ -56,11 +57,46 @@ function describe(json, status) {
   return { code, message: `eero API error (HTTP ${status})` };
 }
 
+const validToken = (t) => (typeof t === 'string' && SESSION_RE.test(t) ? t : null);
+
+/**
+ * Plain-English errors for the email/mobile sign-in. Each keeps eero's own error code (or the
+ * HTTP status) so the sign-in page can show it as a short reference people can report.
+ */
+function signInError(step, r, identifier) {
+  const code = r.json?.meta?.error || null;
+  const status = r.status;
+  const what = String(identifier || '').includes('@') ? 'email address' : 'mobile number';
+  const amazonHint = 'If you set up eero with Amazon, use “Sign in with Amazon” instead.';
+  let message;
+  if (status === 429 || /throttl|rate|too_many/i.test(code || '')) {
+    message = 'eero has had too many sign-in attempts. Wait a few minutes, then try again.';
+  } else if (step === 'verify' && (/code|verify/i.test(code || '') || status === 401 || status === 419)) {
+    message = /expired/i.test(code || '')
+      ? 'That code has expired. Tap “Resend code” for a new one.'
+      : 'That code wasn’t accepted. Check it and try again, or tap “Resend code” for a new one.';
+  } else if (step === 'login' && r.ok) {
+    message = 'eero didn’t start the sign-in. Try again in a moment.';
+  } else if (step === 'login' && status >= 400 && status < 500) {
+    message = `eero couldn’t send a code to that ${what}. Use the exact ${what} shown in the eero app under Settings → Account. ${amazonHint}`;
+  } else if (step === 'resend' && status >= 400 && status < 500) {
+    message = 'eero couldn’t resend the code. Go back and request a new one.';
+  } else if (status >= 500) {
+    message = 'eero’s sign-in service is having trouble right now. Try again in a few minutes.';
+  } else {
+    message = describe(r.json, status).message;
+  }
+  const err = new EeroError(message, status, code || `http.${status}`);
+  err.reference = code ? `${code} · HTTP ${status}` : `HTTP ${status}`;
+  return err;
+}
+
 class EeroClient {
-  constructor({ getToken, setToken, userAgent }) {
+  constructor({ getToken, setToken, userAgent, signInUserAgent }) {
     this.getToken = getToken;
     this.setToken = setToken;
     this.userAgent = userAgent || 'ZeroPlus';
+    this.signInUserAgent = signInUserAgent || this.userAgent;
     this.pendingToken = null;
     this.pendingIdentifier = null;
     this.log = [];
@@ -76,11 +112,16 @@ class EeroClient {
     if (this.log.length > LOG_LIMIT) this.log.length = LOG_LIMIT;
   }
 
-  async raw(method, path, { body, token, form } = {}) {
-    const headers = { Accept: 'application/json', 'X-Accept-Language': 'en-US', 'User-Agent': EERO_USER_AGENT };
+  async raw(method, path, { body, token, form, signin } = {}) {
+    // Sign-in requests are sent exactly like the community desktop client whose email/mobile
+    // sign-in is known to work: an honest app name, Accept, and the pending token only as the
+    // "s" cookie. Everything else keeps the headers existing sessions have always used.
+    const headers = signin
+      ? { Accept: 'application/json', 'User-Agent': this.signInUserAgent }
+      : { Accept: 'application/json', 'X-Accept-Language': 'en-US', 'User-Agent': EERO_USER_AGENT };
     if (token) {
       headers.Cookie = `s=${token}`;
-      headers['X-User-Token'] = token;
+      if (!signin) headers['X-User-Token'] = token;
     }
     let payload;
     if (body !== undefined && body !== null) {
@@ -232,12 +273,13 @@ class EeroClient {
   async login(identifier) {
     const login = String(identifier || '').trim();
     if (!login) throw new EeroError('Enter your phone number or email.', 400, 'client');
-    const r = await this.raw('POST', '/2.2/login', { body: { login }, form: true });
-    const pending = r.json?.data?.user_token ?? r.cookieToken;
-    if (!r.ok || !pending) {
-      const d = describe(r.json, r.status);
-      throw new EeroError(r.ok ? 'eero did not start the sign-in. Try again.' : d.message, r.status, d.code);
+    if (!login.includes('@') && !/^\+[1-9]\d{6,14}$/.test(login)) {
+      throw new EeroError('Enter your mobile number with its country code, like +61 412 345 678.', 400, 'client');
     }
+    this.pendingToken = null;
+    const r = await this.raw('POST', '/2.2/login', { body: { login }, form: true, signin: true });
+    const pending = validToken(r.json?.data?.user_token) ?? validToken(r.cookieToken);
+    if (!r.ok || !pending) throw signInError('login', r, login);
     this.pendingToken = pending;
     this.pendingIdentifier = login;
     return { sent: true, to: login };
@@ -245,12 +287,9 @@ class EeroClient {
 
   async resend() {
     if (!this.pendingToken) throw new EeroError('Start sign-in again.', 400, 'client');
-    const r = await this.raw('POST', '/2.2/login/resend', { token: this.pendingToken });
-    if (!r.ok) {
-      const d = describe(r.json, r.status);
-      throw new EeroError(d.message, r.status, d.code);
-    }
-    const next = r.cookieToken ?? r.json?.data?.user_token;
+    const r = await this.raw('POST', '/2.2/login/resend', { token: this.pendingToken, signin: true });
+    if (!r.ok) throw signInError('resend', r, this.pendingIdentifier);
+    const next = validToken(r.cookieToken) ?? validToken(r.json?.data?.user_token);
     if (next) this.pendingToken = next;
     return { sent: true, to: this.pendingIdentifier };
   }
@@ -258,13 +297,11 @@ class EeroClient {
   async verify(code, remember = true) {
     if (!this.pendingToken) throw new EeroError('Request a verification code first.', 400, 'client');
     const clean = String(code || '').replace(/\D/g, '');
-    if (clean.length < 4) throw new EeroError('Enter the code eero sent you.', 400, 'client');
-    const r = await this.raw('POST', '/2.2/login/verify', { body: { code: clean }, token: this.pendingToken, form: true });
-    if (!r.ok) {
-      const d = describe(r.json, r.status);
-      throw new EeroError(d.code ? d.message : 'That verification code was not accepted.', r.status, d.code);
-    }
-    const session = r.cookieToken ?? r.json?.data?.user_token ?? r.json?.data?.session_token ?? this.pendingToken;
+    if (clean.length < 4 || clean.length > 10) throw new EeroError('Enter the code eero sent you.', 400, 'client');
+    const r = await this.raw('POST', '/2.2/login/verify', { body: { code: clean }, token: this.pendingToken, form: true, signin: true });
+    // A wrong code keeps the pending sign-in, so the person can try again or resend.
+    if (!r.ok) throw signInError('verify', r, this.pendingIdentifier);
+    const session = validToken(r.cookieToken) ?? validToken(r.json?.data?.user_token) ?? validToken(r.json?.data?.session_token) ?? this.pendingToken;
     if (!session || RETIRED_TOKEN.test(session)) {
       this.pendingToken = null;
       throw new EeroError('eero returned a sign-in Zero+ can’t use. Please sign in again.', 400, 'auth.retired');

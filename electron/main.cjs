@@ -88,13 +88,14 @@ const client = new EeroClient({
   getToken: () => store.getToken(),
   setToken: (token, persist) => store.setToken(token, persist),
   userAgent: `ZeroPlus/${app.getVersion()} (${process.platform})`,
+  signInUserAgent: `ZeroPlus/${app.getVersion()} (Windows; unofficial)`,
 });
 
 // ---------- IPC helpers ----------
 const ok = (data) => ({ ok: true, data });
 const fail = (e) => ({
   ok: false,
-  error: { message: e?.message || String(e), status: e?.status ?? 0, code: e?.code ?? null },
+  error: { message: e?.message || String(e), status: e?.status ?? 0, code: e?.code ?? null, reference: e?.reference ?? null },
 });
 function handle(channel, fn) {
   ipcMain.handle(channel, async (_event, ...args) => {

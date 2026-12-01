@@ -22,6 +22,22 @@ await wait(500);
 const shot = async (c, name) => { const r = await c.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${OUT}/${name}.png`, Buffer.from(r.result.data, 'base64')); };
 out.loginPage = await main.run(`return { amazonButton: [...document.querySelectorAll('button')].some(b => /Sign in with Amazon/.test(b.textContent)), websiteLink: [...document.querySelectorAll('button')].some(b => /eero’s website/.test(b.textContent)) }`);
 await shot(main, 'login-page');
+// Mobile number: the country picker turns a local number into the international one eero needs.
+out.phone = await main.run(`const W = (ms) => new Promise(r => setTimeout(r, ms));
+  const set = (el, v) => { Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
+  [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Mobile number').click(); await W(300);
+  const hint = () => document.querySelector('.login-phone')?.closest('.field')?.textContent ?? document.querySelector('.login-form')?.textContent;
+  set(document.querySelector('.login-country'), 'AU'); set(document.querySelector('input[type=tel]'), '0412 345 678'); await W(150);
+  const au = /eero will text \\+61 412 345 678/.test(hint());
+  set(document.querySelector('.login-country'), 'US'); set(document.querySelector('input[type=tel]'), '(555) 123-4567'); await W(150);
+  const us = /eero will text \\+1 555 123 4567/.test(hint());
+  set(document.querySelector('.login-country'), 'other'); set(document.querySelector('input[type=tel]'), '0412 345 678'); await W(150);
+  const otherNeedsPlus = !/eero will text/.test(hint());
+  set(document.querySelector('input[type=tel]'), '+44 7700 900123'); await W(150);
+  const otherIntl = /eero will text \\+447700900123/.test(hint());
+  const countries = document.querySelectorAll('.login-country option').length;
+  [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Email').click(); await W(200);
+  return { au, us, otherNeedsPlus, otherIntl, countries };`);
 
 for (const [kind, label, host] of [['amazon', 'Sign in with Amazon', 'amazon.com'], ['website', 'eero’s website', 'eero.com']]) {
   await main.run(`[...document.querySelectorAll('button')].find(b => b.textContent.includes(${JSON.stringify(label)})).click(); return 1`);
@@ -55,7 +71,8 @@ for (const [kind, label, host] of [['amazon', 'Sign in with Amazon', 'amazon.com
   out[kind] = r;
 }
 console.log(JSON.stringify(out, null, 1));
-const ok = out.loginPage?.amazonButton && out.loginPage?.websiteLink && ['amazon', 'website'].every((k) => {
+const p = out.phone ?? {};
+const ok = out.loginPage?.amazonButton && out.loginPage?.websiteLink && p.au && p.us && p.otherNeedsPlus && p.otherIntl && p.countries > 20 && ['amazon', 'website'].every((k) => {
   const r = out[k];
   return r?.opened && r.hasSignInForm && r.blockedOtherSite && !r.userAgentHasElectron && r.afterClose?.error === null && r.afterClose?.buttonsBack;
 });

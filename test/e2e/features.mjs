@@ -26,12 +26,13 @@ const H = `const W = (ms) => new Promise(r => setTimeout(r, ms));
   const typeIn = (el, v) => { const set = Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set; set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
   const btn = (re, root = document) => [...root.querySelectorAll('button')].find(b => re.test(b.textContent));`;
 
-// --- What's new after updating 1.1.0 → 1.2.0
+// --- What's new after updating from 1.2.0: shows every version since, newest first
+const CURRENT = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 await run(`await window.meshdeck.app.setPrefs({ lastSeenVersion: '1.2.0', theme: 'dark' }); return 1`);
 await run(`location.reload(); return 1`); await wait(2500);
 await run(`${H} btn(/demo network/i)?.click(); await W(2500); return 1`);
 const wn = await run(`const m = document.querySelector('.wn-modal'); return m && { title: m.querySelector('h2').textContent, versions: [...m.querySelectorAll('.wn-release-head .badge')].map(b => b.textContent), chips: [...m.querySelectorAll('.wn-chip')].map(c => c.textContent.trim()) }`);
-check('What’s new shows 1.3.0 after updating from 1.2.0', wn?.title === 'Zero+ updated to 1.3.0' && wn.versions.join() === 'v1.3.0', wn);
+check(`What’s new shows ${CURRENT} after updating from 1.2.0`, wn?.title === `Zero+ updated to ${CURRENT}` && wn.versions[0] === `v${CURRENT}` && !wn.versions.includes('v1.2.0'), wn);
 check('What’s new has New and Improved groups', wn && ['✨ New', '🚀 Improved'].every((c) => wn.chips.includes(c)), wn?.chips);
 await shot('1-whats-new');
 await run(`${H} btn(/Got it/, document.querySelector('.wn-modal'))?.click(); await W(300); return 1`);
@@ -193,6 +194,22 @@ await shot('7-app-crash-screen');
 await run(`${H} btn(/Reload Zero\+/)?.click(); return 1`); await wait(2500);
 const back = await run(`${H} btn(/demo network/i)?.click(); await W(2500); return !!document.querySelector('.sidebar .nav-item')`);
 check('“Reload Zero+” brings the app back', back === true, back);
+
+// --- Side panels: never trapped under Windows' window buttons, and four ways out
+const panel = await run(`${H}
+  const open = async () => { document.querySelector('button[title=Notifications]').click(); await W(500); return document.querySelector('.drawer'); };
+  const d = await open(); if (!d) return { opened: false };
+  const ov = d.closest('.overlay'), x = d.querySelector('button[aria-label=Close]').getBoundingClientRect();
+  const r = { opened: true, onBody: ov.parentElement === document.body, top: Math.round(d.getBoundingClientRect().top),
+    xClearOfWindowButtons: x.top >= 44 || x.right < innerWidth - 150, noDrag: getComputedStyle(ov).getPropertyValue('-webkit-app-region') === 'no-drag' };
+  d.querySelector('button[aria-label=Back]').click(); await W(300); r.back = !document.querySelector('.drawer');
+  await open(); btn(/^Close$/, document.querySelector('.drawer')).click(); await W(300); r.closeButton = !document.querySelector('.drawer');
+  await open(); document.querySelector('.drawer button[aria-label=Close]').click(); await W(300); r.x = !document.querySelector('.drawer');
+  await open(); const o = document.querySelector('.overlay-drawer'); o.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 200, clientY: 10 })); await W(300); r.outside = !document.querySelector('.drawer');
+  await open(); key('Escape'); await W(300); r.escape = !document.querySelector('.drawer');
+  return r;`);
+check('Notifications panel sits below the title bar, on its own layer, never a drag area', panel?.opened && panel.onBody && panel.top >= 44 && panel.xClearOfWindowButtons && panel.noDrag, panel);
+check('Notifications panel closes with Back, Close, X, a click outside and Esc', panel?.back && panel.closeButton && panel.x && panel.outside && panel.escape, panel);
 
 // --- Window memory
 await send('Emulation.clearDeviceMetricsOverride');
