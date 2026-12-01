@@ -98,6 +98,7 @@ export default function QuickView() {
       setState('ready');
     } catch (e: any) {
       if (seq !== loadSeq.current) return;
+      if (e?.status === 401) { setState('signedOut'); setData(null); return; }
       setError(e?.message || 'Couldn’t reach eero.');
       setState((s) => (s === 'ready' ? 'ready' : 'error'));
     } finally {

@@ -7,8 +7,10 @@
  * have not been verified against every network. If a save fails, the
  * Troubleshooting → API log shows the exact request and status code.
  */
-import { demoRequest } from './demo';
 import { ApiError, type ApiErrorShape } from './errors';
+
+// Demo data loads only when demo mode (or the browser preview) actually asks for it.
+const demoRequest = (method: string, path: string, body?: unknown) => import('./demo').then((m) => m.demoRequest(method, path, body));
 
 export { ApiError };
 export type BridgeResult<T> = { ok: true; data: T } | { ok: false; error: ApiErrorShape };

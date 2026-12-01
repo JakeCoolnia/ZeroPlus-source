@@ -193,7 +193,12 @@ function createWindow({ page, show = true } = {}) {
     }
   });
   win.on('show', () => clearTimeout(freeWindowTimer));
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => {
+    win = null;
+    // With keep-in-tray off, closing the window quits Zero+: a hidden quick view mustn't keep it
+    // running until it's let go a minute later.
+    if (!store.getPrefs().keepInTray && quick && !quick.isDestroyed()) quick.destroy();
+  });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -282,6 +287,9 @@ function createTray() {
   ]);
   tray.setContextMenu(menu);
   tray.on('click', () => (store.getPrefs().trayClick === 'window' ? showWindow() : toggleQuickView()));
+  // Double-clicking a tray icon is how many people open an app: open Zero+ (the pop-up hides
+  // itself as the window takes focus).
+  tray.on('double-click', () => showWindow());
 }
 
 // ---------- Tray quick view ----------
@@ -299,10 +307,11 @@ function quickViewBounds() {
   const point = tb && tb.width ? { x: tb.x + tb.width / 2, y: tb.y + tb.height / 2 } : screen.getCursorScreenPoint();
   const area = screen.getDisplayNearestPoint(point).workArea;
   const gap = 10;
+  const height = Math.min(QUICK_H, area.height - 2 * gap); // short screens: it scrolls instead
   const x = Math.min(Math.max(Math.round(point.x - QUICK_W / 2), area.x + gap), area.x + area.width - QUICK_W - gap);
   // Taskbar at the bottom (the usual): sit just above it; otherwise just below the top edge.
-  const y = point.y > area.y + area.height / 2 ? area.y + area.height - QUICK_H - gap : area.y + gap;
-  return { x, y, width: QUICK_W, height: QUICK_H };
+  const y = point.y > area.y + area.height / 2 ? area.y + area.height - height - gap : area.y + gap;
+  return { x, y, width: QUICK_W, height };
 }
 
 function hideQuickView() {

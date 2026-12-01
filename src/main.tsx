@@ -1,26 +1,30 @@
-import React, { Suspense, lazy } from 'react';
+import React, { type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App';
-import { AppProvider } from './state';
 import './styles.css';
 import { AppErrorBoundary, installGlobalErrorLogging } from './components/ErrorBoundary';
 
 installGlobalErrorLogging();
 
-// The tray quick view (#quick) loads only its own small screen, not the whole app.
-const QuickView = lazy(() => import('./QuickView'));
-const isQuickView = location.hash.startsWith('#quick');
+const root = createRoot(document.getElementById('root')!);
+const show = (Screen: ComponentType) =>
+  root.render(
+    <React.StrictMode>
+      <AppErrorBoundary>
+        <Screen />
+      </AppErrorBoundary>
+    </React.StrictMode>,
+  );
 
-createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <AppErrorBoundary>
-      {isQuickView ? (
-        <Suspense fallback={null}><QuickView /></Suspense>
-      ) : (
-        <AppProvider>
-          <App />
-        </AppProvider>
-      )}
-    </AppErrorBoundary>
-  </React.StrictMode>,
-);
+// The tray quick view (#quick) loads only its own small screen; the main window loads the app.
+// Each is a separate bundle, so neither pays for the other.
+if (location.hash.startsWith('#quick')) {
+  import('./QuickView').then((m) => show(m.default));
+} else {
+  Promise.all([import('./App'), import('./state')]).then(([{ default: App }, { AppProvider }]) =>
+    show(() => (
+      <AppProvider>
+        <App />
+      </AppProvider>
+    )),
+  );
+}
