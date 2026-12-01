@@ -32,7 +32,12 @@ function dataFolder() {
   return current;
 }
 app.setPath('userData', dataFolder());
-const APP_ID = 'com.zeroplus.app';
+// Windows groups taskbar buttons, pins and notifications by this id and takes the icon and
+// launch target from the Start menu shortcut that carries it. Development and test copies
+// (electron.exe, or a packaged build on a temporary data folder) get their own id, so they can
+// never hand the installed app's taskbar button or pins an Electron icon or target.
+const RELEASE_APP_ID = 'com.zeroplus.app';
+const APP_ID = app.isPackaged && !process.env.ZEROPLUS_DATA_DIR ? RELEASE_APP_ID : `${RELEASE_APP_ID}.dev`;
 
 // Anything that slips through is written to errors.log (shown in Troubleshooting) instead of
 // crashing the background process.
@@ -289,8 +294,10 @@ function applyLoginItem() {
 /**
  * In development, keep a "Zero+ (dev)" Start menu shortcut with the app's id and icon so Windows
  * shows its notifications. It's named apart from the installer's "Zero+" shortcut so the two
- * never overwrite each other. Old development shortcuts (MeshDeck, or a "Zero+" one pointing at
- * electron.exe) are removed; an installed app's "Zero+" shortcut is left alone.
+ * never overwrite each other. Old development shortcuts (MeshDeck, Electron, or a "Zero+" one
+ * pointing at electron.exe) are removed: one that carried the installed app's id made Windows show
+ * the installed app with an Electron icon and pin electron.exe. The installed "Zero+" shortcut is
+ * left alone.
  */
 function fixShortcutAppId() {
   if (process.platform !== 'win32' || app.isPackaged || process.env.ZEROPLUS_DATA_DIR) return;
@@ -298,7 +305,7 @@ function fixShortcutAppId() {
   const lnk = path.join(dir, 'Zero+ (dev).lnk');
   const isDevShortcut = (p) => { try { return /electron\.exe$/i.test(shell.readShortcutLink(p).target); } catch { return false; } };
   try {
-    for (const old of ['MeshDeck.lnk', 'Zero+.lnk'].map((n) => path.join(dir, n))) {
+    for (const old of ['MeshDeck.lnk', 'Electron.lnk', 'Zero+.lnk'].map((n) => path.join(dir, n))) {
       if (fs.existsSync(old) && isDevShortcut(old)) fs.unlinkSync(old);
     }
     const ico = ICON_FILE;
