@@ -302,7 +302,7 @@ flowchart LR
   Core -.->|"checks for updates"| GH["🐙 GitHub Releases"]
 ```
 
-- 🔑 **Sign in like the eero app**: enter your email or mobile and type the one-time code eero sends. If your eero account is linked to Amazon, use **Sign in with Amazon**: Amazon's own page opens in a private window (with any two-step code from your authenticator app), so Zero+ never sees your password or codes. You can also sign in on eero's website.
+- 🔑 **Sign in like the eero app** with a one-time code to your email or mobile, or with **Sign in with Amazon**. Zero+ never sees a password ([details below](#️-privacy-and-security)).
 - 🏠 **Talks only to eero**: Zero+ connects straight from your PC to eero's servers. There's no Zero+ server in between and no tracking.
 - 🔐 **Your sign-in stays on your PC**, encrypted with Windows data protection so only your Windows account can read it.
 - ☁️ **When eero's servers can't be reached**, Zero+ says whether it's your internet, your eero, this PC or eero's servers, and keeps showing the last data it had.
@@ -327,6 +327,87 @@ sequenceDiagram
 After each update, Zero+ shows a short **What's new** list grouped into ✨ New, 🚀 Improved, 🔄 Changed and 🛠️ Fixed:
 
 <img src="docs/screenshots/whats-new.png" alt="What's new window after an update" width="100%">
+
+---
+
+## 🛡️ Privacy and security
+
+**The short version:** Zero+ never sees or stores a password. It keeps one thing, your eero session, encrypted on your PC, and sends it only to eero.
+
+```mermaid
+flowchart LR
+  E["📧 Email or 📱 mobile code"] --> S["🔑 eero session"]
+  A["🅰️ Sign in with Amazon"] --> S
+  W["🌐 eero website"] --> S
+  S --> V[("🔐 Encrypted on your PC<br/>Windows data protection")]
+  S -->|"HTTPS, only to eero"| C["☁️ eero cloud"]
+  A -.->|"your password and codes<br/>go only to Amazon"| AZ["🅰️ Amazon"]
+```
+
+### 🔑 How each sign-in works
+
+| | What you type | Where you type it | What Zero+ keeps |
+|---|---|---|---|
+| 📧📱 **Email or mobile** | A one-time code from eero | In Zero+ | The eero session |
+| 🅰️ **Amazon** | Your Amazon password and any two-step code | Amazon's own page, in a private window | The eero session (no Amazon token is kept) |
+| 🌐 **eero website** | Your eero sign-in | eero's own page, in a private window | The eero session |
+
+- **One-time codes** go to eero once and are never saved or logged.
+- **The private sign-in window** keeps its storage in memory only: nothing is written to disk, and it's wiped when the window closes. It can only load Amazon and eero pages, and Zero+ can't read what you type in it.
+- **Amazon sign-in uses PKCE**, so a sign-in code intercepted on the way back is useless without a secret only Zero+ holds. Zero+ trades the Amazon token for an eero session once, then discards it.
+- **Before saving anything**, Zero+ checks the new session by loading your eero account. A sign-in that doesn't work, or an Amazon account that isn't linked to eero, is never saved.
+
+### 🔐 How your sign-in is protected
+
+- 🗝️ **Encrypted with Windows data protection.** With *Keep me signed in* on, the session is saved encrypted in `%APPDATA%\Zero+\session.bin`. Only your Windows account on this PC can decrypt it; copied to another PC or another user, the file is useless.
+- 💨 **Or not saved at all.** With *Keep me signed in* off, it lives only in memory and is gone when Zero+ quits.
+- 🧱 **Kept away from the app's screens.** The session stays in Zero+'s background process. The windows you see run sandboxed and only ever learn whether you're signed in.
+- 🎯 **Sent only to eero.** Every request goes to eero's API, and Zero+ refuses requests to any other address.
+- 🚪 **Signing out** deletes the saved session and tells eero to end it.
+
+### 🌐 What Zero+ connects to
+
+| Service | Why | When |
+|---|---|---|
+| ☁️ eero | Your network data and the changes you make | While Zero+ is running |
+| 🅰️ Amazon | Sign in with Amazon | Only when you use it |
+| 🐙 GitHub | Checking for and downloading updates | At launch and every 4 hours |
+| 🌍 Google and Cloudflare | Checking whether your internet is working | Connection checks |
+
+There's **no Zero+ server**, no analytics and no tracking.
+
+### 💾 What stays on your PC
+
+Everything lives in `%APPDATA%\Zero+`, on your PC only:
+
+- your encrypted session;
+- settings;
+- device notes;
+- device online history, speed test log and outage log (kept for 30, 90 or 365 days, your choice);
+- the last data shown, so Zero+ opens instantly.
+
+**Settings → Application → Clear data** wipes the history at any time.
+
+### 🐞 Bug reports
+
+- **Copy diagnostic report** and **Copy sign-in details** hide email addresses and phone numbers automatically, and never include passwords, codes or your session.
+- **Report a problem** reminds you that GitHub issues are **public** before anything is posted.
+
+### ⚖️ The honest limits
+
+- Anything running **as your Windows user**, including malware, could use your saved session the same way Zero+ does. That's true of any app that remembers a sign-in.
+- The installer **isn't code-signed yet**. Download it only from the [releases page](https://github.com/JakeCoolnia/ZeroPlus/releases/latest).
+
+### 🔍 Check it yourself
+
+- The full source is public at **[ZeroPlus-source](https://github.com/JakeCoolnia/ZeroPlus-source)**.
+- **Check your download hasn't been changed.** On the [release page](https://github.com/JakeCoolnia/ZeroPlus/releases/latest), each file shows its **sha256** fingerprint (it's also in the release notes). Run this in PowerShell in the folder you downloaded to, and check that the two match:
+
+  ```powershell
+  Get-FileHash .\ZeroPlus-Setup-*.exe -Algorithm SHA256
+  ```
+
+  Upper or lower case doesn't matter. If they don't match, don't run the file.
 
 ---
 
@@ -380,6 +461,18 @@ eero only accepts Amazon sign-in for accounts linked to Amazon. Sign in with you
 </details>
 
 <details>
+<summary><b>What does Zero+ keep on my PC?</b></summary>
+
+Your eero session (encrypted with Windows data protection), your settings, device notes, and history Zero+ records itself (device online times, speed tests, outages), all in `%APPDATA%\Zero+`. Nothing is sent anywhere except eero. See [Privacy and security](#️-privacy-and-security).
+</details>
+
+<details>
+<summary><b>How do I remove everything?</b></summary>
+
+Sign out in Zero+ (this also ends the session with eero), then uninstall it from **Settings → Apps → Installed apps → Zero+**. Uninstalling keeps your settings in case you reinstall; to remove those too, delete the `%APPDATA%\Zero+` folder.
+</details>
+
+<details>
 <summary><b>Does it work with more than one eero network?</b></summary>
 
 Yes. If your account manages several networks, switch between them from the network picker at the top of the sidebar.
@@ -391,7 +484,7 @@ Yes. If your account manages several networks, switch between them from the netw
 
 Zero+ is free software, licensed under the [GNU General Public License v3.0 or later](LICENSE). You're free to use, study, share and change it, as long as any version you share stays under the same licence with its source code available. It comes with no warranty.
 
-🧑‍💻 **Source code:** the full source is at **[JakeCoolnia/ZeroPlus-source](https://github.com/JakeCoolnia/ZeroPlus-source)**. Anyone can check exactly what Zero+ does with their eero sign-in, build it themselves, or suggest improvements.
+🧑‍💻 **Source code:** the full source is at **[JakeCoolnia/ZeroPlus-source](https://github.com/JakeCoolnia/ZeroPlus-source)**. Anyone can check exactly what Zero+ does with their eero sign-in (see [Privacy and security](#️-privacy-and-security)), build it themselves, or suggest improvements.
 
 ## ⚠️ Unofficial app
 
