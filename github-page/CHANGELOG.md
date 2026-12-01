@@ -2,6 +2,20 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.4.0] - 2026-12-01
+
+### Added
+- 🪟 **Tray quick view**: clicking the tray icon opens a small pop-up with internet status, eeros and devices online, devices new today, profile pause switches, the last speed test with **Run test**, and **Open Zero+**. It hides when you click away and is freed a minute later. Settings → Application → *Clicking the tray icon* switches back to opening the full window; the right-click menu also has *Quick view*.
+- 🐞 **Report this problem** on sign-in errors: opens a bug report and copies the sign-in details (no email, number or codes).
+
+### Changed
+- 🔒 The diagnostic report and sign-in details hide email addresses and phone numbers automatically (dates, IPs, versions and error codes are kept). **Report a problem** first explains that GitHub issues are public. The bug form warns prominently not to post personal details.
+- 🏷️ Every eero request now identifies as `ZeroPlus/<version> (Windows; unofficial)` instead of the eero iPhone app.
+- ⌨️ Panels and dialogs keep Tab focus inside, return focus when closed, and only the top one answers Esc. Notifications remembers its last tab.
+
+### Fixed
+- 🖼️ Taskbar button and pins could show the Electron icon and open Electron on PCs that had run a development copy (a leftover shortcut shared Zero+'s Windows app id). Development and test copies now use their own id.
+
 ## [1.3.2] - 2026-12-01
 
 ### Fixed

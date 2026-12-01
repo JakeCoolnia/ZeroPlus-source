@@ -1,18 +1,17 @@
-## Smoother sign-in, and no more getting stuck in panels 🔑
-
-### 🛠️ Fixed
-- 🔑 **Email and mobile sign-in.** Zero+ now asks eero for sign-in codes the same way other working desktop apps do, which fixes codes being refused or not arriving for some accounts.
-- 🚪 **Getting stuck in Notifications.** The panel's close button was hidden under Windows' own window buttons. Side panels now open below the title bar, with a **Back** button at the top, a **Close** button at the bottom, and a click anywhere outside (or Esc) to close.
+## Quick view from the tray, and safer bug reports 🪟
 
 ### ✨ New
-- 🌍 **Country picker for mobile numbers.** Type your number the way you normally would; Zero+ shows the exact number eero will text before it sends.
+- 🪟 **Tray quick view.** Click the Zero+ icon in the system tray for a small pop-up: internet status, eeros and devices online, devices new today, pause or resume profiles, and run a speed test, all without opening the full window. Prefer the old way? **Settings → Application → Clicking the tray icon.**
+- 🐞 **Report a sign-in problem.** Sign-in errors have a **Report this problem** link that opens a bug report with your sign-in details copied, without your email, number or codes.
 
 ### 🚀 Improved
-- 🔢 **One box for your code.** Type or paste it; pasting signs you in straight away.
-- 💬 **Clearer sign-in problems.** Each one gets a plain explanation, a short reference and a **Copy sign-in details** link to paste into a bug report (no codes or passwords included).
+- 🔒 **Safer bug reports.** The diagnostic report hides email addresses and phone numbers automatically, and **Report a problem** reminds you that GitHub issues are public before anything is posted.
+- ⌨️ **Keyboard-friendly panels.** Tab stays inside an open panel, focus goes back where it was when you close it, and Notifications remembers your last tab.
+- 🏷️ **Honest name.** Zero+ now tells eero it's "Zero+ for Windows" instead of using the eero iPhone app's name.
 
-Sign in with Amazon is unchanged and still works for Amazon-linked eero accounts.
+### 🛠️ Fixed
+- 🖼️ **Taskbar icon.** On some PCs Zero+ showed an Electron icon on the taskbar, and pinning it opened Electron. It now always uses its own icon and opens Zero+.
 
-Zero+ updates itself: if you already have it, this version downloads in the background and installs quietly the next time Zero+ restarts. New here? Download **ZeroPlus-Setup-1.3.2.exe** below.
+Zero+ updates itself: if you already have it, this version downloads in the background and installs quietly the next time Zero+ restarts. New here? Download **ZeroPlus-Setup-1.4.0.exe** below.
 
 > Zero+ is an unofficial app and isn't made, endorsed or supported by eero or Amazon. It comes with no warranty.

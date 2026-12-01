@@ -17,6 +17,19 @@ export const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'changed', 'fixed'];
 
 export const RELEASES: Release[] = [
   {
+    version: '1.4.0',
+    date: '2026-12-01',
+    headline: 'Quick view from the tray, and safer bug reports',
+    changes: [
+      { kind: 'new', title: 'Tray quick view', detail: 'Click the Zero+ icon in the system tray for a small pop-up: internet status, eeros and devices online, devices new today, pause or resume profiles, and run a speed test, without opening the full window. Prefer the old way? Settings → Application → Clicking the tray icon.' },
+      { kind: 'improved', title: 'Safer bug reports', detail: 'The diagnostic report and sign-in details now hide email addresses and phone numbers automatically, and Report a problem reminds you that GitHub issues are public before anything is posted.' },
+      { kind: 'new', title: 'Report a sign-in problem', detail: 'Sign-in errors now have a “Report this problem” link that opens a bug report with your sign-in details copied, without your email, number or codes.' },
+      { kind: 'improved', title: 'Keyboard-friendly panels', detail: 'Tab stays inside an open panel or dialog, focus goes back where it was when you close it, and Notifications remembers which tab you used last.' },
+      { kind: 'changed', title: 'Zero+ introduces itself honestly', detail: 'Zero+ now tells eero it’s “Zero+ for Windows” on every request, instead of using the eero iPhone app’s name.' },
+      { kind: 'fixed', title: 'Taskbar and Start menu icon', detail: 'Zero+ could show an Electron icon on the taskbar, and pinning it opened Electron, on PCs that had also run a development copy. It now always uses its own icon and opens Zero+.' },
+    ],
+  },
+  {
     version: '1.3.2',
     date: '2026-12-01',
     headline: 'Smoother email and mobile sign-in, and no more getting stuck in panels',
