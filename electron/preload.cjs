@@ -44,6 +44,11 @@ contextBridge.exposeInMainWorld('meshdeck', {
     setNote: (mac, text) => invoke('app:setNote', mac, text),
     logError: (entry) => invoke('app:logError', entry),
     errorLog: () => invoke('app:errorLog'),
+    onPrefsChanged: (cb) => {
+      const handler = (_e, prefs) => cb(prefs);
+      ipcRenderer.on('app:prefsChanged', handler);
+      return () => ipcRenderer.removeListener('app:prefsChanged', handler);
+    },
     onNavigate: (cb) => {
       const handler = (_e, page) => cb(page);
       ipcRenderer.on('app:navigate', handler);

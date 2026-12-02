@@ -48,6 +48,7 @@ const DEFAULT_PREFS = {
   historyDays: 90,
   // Turn off for PCs with display glitches (takes effect after a restart)
   hardwareAcceleration: true,
+  gpuAutoDisabledAt: '', // set when a graphics crash switched acceleration off automatically
 };
 
 const file = (name) => path.join(app.getPath('userData'), name);

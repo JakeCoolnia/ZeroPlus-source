@@ -16,7 +16,7 @@ const DEFAULT_PREFS: Prefs = {
   keepInTray: true, startAtLogin: false, alertsEnabled: true, alertInternet: true, alertEeroOffline: true, alertNewDevice: true,
   alertPresence: true, alertDataCap: true, watched: [], capGB: 0, capResetDay: 1,
   quietHours: false, quietStart: '22:00', quietEnd: '07:00', quietAllowInternet: true, speedSchedule: 0,
-  historyDays: 90, hardwareAcceleration: true, trayClick: 'quick',
+  historyDays: 90, hardwareAcceleration: true, trayClick: 'quick', gpuAutoDisabledAt: '',
 };
 
 interface Ctx {
@@ -133,6 +133,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     })();
   }, [loadAccount]);
+
+  // Settings Zero+ changes by itself (graphics acceleration after a graphics crash).
+  useEffect(() => bridge?.app.onPrefsChanged?.((p) => setPrefs({ ...DEFAULT_PREFS, ...p })), []);
 
   // Theme and accent. "Match Windows" follows the system setting live.
   useEffect(() => {

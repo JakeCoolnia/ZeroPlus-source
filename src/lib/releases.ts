@@ -17,6 +17,16 @@ export const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'changed', 'fixed'];
 
 export const RELEASES: Release[] = [
   {
+    version: '1.4.1',
+    date: '2026-12-02',
+    headline: 'Steadier on PCs with graphics driver trouble',
+    changes: [
+      { kind: 'improved', title: 'Recovers from graphics crashes', detail: 'If Zero+’s graphics crash (usually a graphics driver problem), it now switches graphics acceleration off for the next start and tells you, instead of risking it again. Settings → Application explains what happened, and you can turn it back on once your driver is updated.' },
+      { kind: 'improved', title: 'Pages recover by themselves', detail: 'If a page in Zero+ crashes, it reloads on its own.' },
+      { kind: 'improved', title: 'Better crash reports', detail: 'Native crashes are now recorded in Troubleshooting and the diagnostic report, and crash files are kept on your PC (never uploaded) in case a problem needs a closer look.' },
+    ],
+  },
+  {
     version: '1.4.0',
     date: '2026-12-01',
     headline: 'Quick view from the tray, and safer bug reports',

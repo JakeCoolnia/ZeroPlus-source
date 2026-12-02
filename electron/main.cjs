@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, nativeTheme, clipboard, Tray, Menu, Notification, nativeImage, dialog, screen, powerMonitor, session } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, nativeTheme, clipboard, Tray, Menu, Notification, nativeImage, dialog, screen, powerMonitor, session, crashReporter } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -10,6 +10,7 @@ const { Monitor, anyReachable, ping } = require('./monitor.cjs');
 const { drawIcon, drawIco, drawDot } = require('./icon.cjs');
 const { wakeOnLan } = require('./wol.cjs');
 const { signInWithAmazon, signInWithEeroWebsite } = require('./external-signin.cjs');
+const { setupCrashHandling } = require('./crash.cjs');
 
 // Data lives in %APPDATA%\Zero+. The app used to be called MeshDeck, so on first launch an old
 // "MeshDeck" folder is moved across (sign-in, preferences, alert state and signal history all
@@ -32,6 +33,7 @@ function dataFolder() {
   return current;
 }
 app.setPath('userData', dataFolder());
+let quitting = false;
 // Windows groups taskbar buttons, pins and notifications by this id and takes the icon and
 // launch target from the Start menu shortcut that carries it. Development and test copies
 // (electron.exe, or a packaged build on a temporary data folder) get their own id, so they can
@@ -47,13 +49,28 @@ process.on('unhandledRejection', (e) => { console.error(e); store.logError({ whe
 // Settings → Application can turn graphics acceleration off for PCs with display glitches.
 if (store.getPrefs().hardwareAcceleration === false) app.disableHardwareAcceleration();
 
+// Native crashes (graphics, pages, helpers) go to errors.log, dumps stay on this PC, and a
+// graphics crash switches acceleration off for the next start. See crash.cjs.
+setupCrashHandling({
+  app, crashReporter, store,
+  isQuitting: () => quitting,
+  onGpuFallback: () => {
+    // Open windows show the change (and why) straight away.
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('app:prefsChanged', store.getPrefs());
+    notify(
+      'Graphics acceleration turned off',
+      'Zero+’s graphics crashed, which usually means a graphics driver problem. From the next start Zero+ draws without the graphics card. You can turn it back on in Settings → Application.',
+      'application',
+    );
+  },
+});
+
 const START_HIDDEN = process.argv.includes('--hidden');
 // While Zero+ sits in the tray, the window (and its memory) is let go after this long; the
 // background monitor doesn't need it. Reopening builds a fresh one in about a second.
 const FREE_WINDOW_AFTER_MS = Number(process.env.ZEROPLUS_FREE_WINDOW_MS) || 60_000;
 let freeWindowTimer = null;
 let tray = null;
-let quitting = false;
 let trayHintShown = false;
 
 /**

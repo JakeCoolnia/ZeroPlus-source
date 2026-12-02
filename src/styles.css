@@ -1106,3 +1106,4 @@ button.quick-row { cursor: pointer; }
 .quick-error { margin: 0; font-size: 12px; color: var(--bad); }
 .quick-foot { padding: 8px 10px; border-top: 1px solid var(--line); display: flex; justify-content: center; }
 .quick-foot .btn { width: 100%; justify-content: center; }
+.gpu-auto-notice { margin: 4px 0 8px; }

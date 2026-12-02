@@ -46,6 +46,8 @@ export interface Bridge {
     saveFile(name: string, content: string, kind?: { label: string; ext: string }): Promise<BridgeResult<{ saved: boolean; path?: string }>>;
     openFile(): Promise<BridgeResult<{ name: string; content: string } | null>>;
     onNavigate(cb: (page: string) => void): () => void;
+    /** Zero+ changed a setting itself (e.g. graphics acceleration after a crash). */
+    onPrefsChanged?(cb: (prefs: Prefs) => void): () => void;
     /** Colours behind the window buttons, to match the theme. */
     setTitleBar?(color: string, symbol: string): Promise<BridgeResult<boolean>>;
     /** Sends a Wake-on-LAN magic packet to a MAC address on the home network. */
@@ -113,6 +115,8 @@ export interface Prefs {
   historyDays: number;
   /** Graphics acceleration (off helps PCs with display glitches; applies after a restart). */
   hardwareAcceleration: boolean;
+  /** When a graphics crash switched acceleration off automatically ('' = never). */
+  gpuAutoDisabledAt: string;
   /** What clicking the tray icon does: the quick view pop-up, or open the Zero+ window. */
   trayClick: 'quick' | 'window';
 }

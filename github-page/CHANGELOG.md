@@ -2,6 +2,14 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.4.1] - 2026-12-02
+
+### Changed
+- 🖥️ **Graphics crash fallback**: if Zero+'s graphics (GPU) process crashes, which usually points to a graphics driver problem, graphics acceleration is switched off from the next start, with a desktop notification and an explanation in Settings → Application. Turning it back on clears the notice.
+- 🔁 A crashed page reloads by itself (up to three times a minute, so it can't loop).
+- 🧾 Native crashes of the graphics, page and helper processes are written to the error log (shown in Troubleshooting and the diagnostic report) with the reason and exit code.
+- 💾 Crash dumps are kept in `%APPDATA%\Zero+\Crashpad`, never uploaded; ones older than 30 days, or beyond the newest 10, are deleted.
+
 ## [1.4.0] - 2026-12-01
 
 ### Added

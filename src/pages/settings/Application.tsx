@@ -169,12 +169,19 @@ export default function Application() {
           <SettingRow title="Confirm risky actions" desc="Ask before restarts, blocks, deletes and Wi‑Fi changes.">
             <Toggle checked={prefs.confirmDangerous} onChange={(v) => updatePrefs({ confirmDangerous: v })} label="Confirm" />
           </SettingRow>
-          <SettingRow title="Graphics acceleration" desc="Turn off if Zero+ flickers or shows display glitches on this PC. Takes effect after a restart.">
+          <SettingRow title="Graphics acceleration" desc="Turn off if Zero+ flickers, shows display glitches or crashes on this PC. Takes effect after a restart.">
             <Toggle checked={prefs.hardwareAcceleration} disabled={!isDesktop} label="Graphics acceleration" onChange={(v) => {
-              updatePrefs({ hardwareAcceleration: v });
+              updatePrefs({ hardwareAcceleration: v, gpuAutoDisabledAt: '' });
               toast(`Graphics acceleration ${v ? 'on' : 'off'} after a restart.`, 'info', { label: 'Restart now', run: () => { bridge?.app.relaunch(); } });
             }} />
           </SettingRow>
+          {!prefs.hardwareAcceleration && prefs.gpuAutoDisabledAt && (
+            <div className="gpu-auto-notice">
+              <Notice tone="warn" title="Turned off automatically">
+                Zero+’s graphics crashed {new Date(prefs.gpuAutoDisabledAt).toLocaleDateString()}, which usually points to a graphics driver problem, so acceleration was switched off. Updating your graphics driver may fix it; then you can turn this back on.
+              </Notice>
+            </div>
+          )}
         </Card>
 
         <Card title="Account & data" icon={UserRound}>
