@@ -55,9 +55,12 @@ jobs:
         run: npm ci
       - name: End-to-end suites (demo mode)
         run: npm run test:e2e
+      # Each of these runs even if an earlier one failed, so one run shows every result.
       - name: Live path against the fake eero server
+        if: success() || failure()
         run: npm run test:mock
       - name: Screenshot comparisons
+        if: success() || failure()
         run: npm run test:visual
       - name: Keep screenshots and differences
         if: always()

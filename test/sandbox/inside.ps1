@@ -39,8 +39,9 @@ $w = StartApp
 Start-Sleep 5; Shot 'fresh-first-start'
 Check 'First start: the window opens' ($null -ne $w) "$($w.MainWindowTitle)"
 Check 'First start: data folder created' (Test-Path $data) ''
-$errs = if (Test-Path "$data\errors.log") { (Get-Content "$data\errors.log").Count } else { 0 }
+$errs = if (Test-Path "$data\errors.log") { @(Get-Content "$data\errors.log").Count } else { 0 }
 Check 'First start: no errors logged' ($errs -eq 0) "$errs entries"
+if ($errs) { Copy-Item "$data\errors.log" (Join-Path $out 'errors-first-start.log') }
 StopApp
 
 # 2. Clean uninstall (settings are kept on purpose, like most Windows apps).
@@ -66,10 +67,15 @@ Check 'Upgrade: installs over the old version' ($code -eq 0 -and $v -like "$($cf
 $pr = Get-Content $prefsFile -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
 Check 'Upgrade: your settings are kept' ($pr.theme -eq 'light' -and $pr.planDown -eq 777) "theme $($pr.theme), plan $($pr.planDown)"
 Check 'Upgrade: only one Zero+ in Installed apps' (@(& $uninstallKey).Count -eq 1) "$(@(& $uninstallKey).Count)"
+# The test force-closes the old version, which it may log as a stopped helper: only count lines
+# the new version writes, and keep the whole log with the results.
+$before = if (Test-Path "$data\errors.log") { @(Get-Content "$data\errors.log").Count } else { 0 }
 $w = StartApp; Start-Sleep 5; Shot 'after-upgrade'
 Check 'Upgrade: the new version starts' ($null -ne $w) ''
-$errs = if (Test-Path "$data\errors.log") { (Get-Content "$data\errors.log").Count } else { 0 }
-Check 'Upgrade: no errors logged' ($errs -eq 0) "$errs entries"
+$all = if (Test-Path "$data\errors.log") { @(Get-Content "$data\errors.log") } else { @() }
+$errs = $all.Count - $before
+Check 'Upgrade: no errors logged by the new version' ($errs -eq 0) "$errs new entries ($before from the old version)"
+if ($all.Count) { Copy-Item "$data\errors.log" (Join-Path $out 'errors-after-upgrade.log') }
 StopApp
 
 $results | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $out 'results.json') -Encoding utf8

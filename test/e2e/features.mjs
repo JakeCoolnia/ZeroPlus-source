@@ -263,13 +263,22 @@ check('Report a problem first warns that GitHub is public (and Cancel stops it)'
 // --- Window memory
 await send('Emulation.clearDeviceMetricsOverride');
 // Electron lets the page move and resize its own window; the main process saves the result.
-await run(`window.resizeTo(1300, 820); window.moveTo(140, 90); return 1`);
-await wait(1500);
-const saved = DATA && existsSync(`${DATA}/window.json`) ? JSON.parse(readFileSync(`${DATA}/window.json`, 'utf8')) : null;
-// (Page-driven resizes include Windows' invisible border on Electron 45, so allow a few pixels.)
-check('Window size and position are saved', saved && Math.abs(saved.width - 1300) <= 24 && Math.abs(saved.height - 820) <= 24 && saved.x === 140 && saved.y === 90, saved);
+// The target size must fit the screen (GitHub's test machines have a 1024×768 screen, smaller than
+// Zero+'s smallest window, so there the check can't be done and is skipped).
+const scr = await run(`return { w: screen.availWidth, h: screen.availHeight }`);
+const tw = Math.min(1300, scr.w - 160), th = Math.min(820, scr.h - 110);
+if (tw < 1040 || th < 660) {
+  results.push(`SKIP  Window size and position are saved  (screen ${scr.w}×${scr.h} is smaller than Zero+'s smallest window)`);
+} else {
+  await run(`window.resizeTo(${tw}, ${th}); window.moveTo(140, 90); return 1`);
+  await wait(1500);
+  const saved = DATA && existsSync(`${DATA}/window.json`) ? JSON.parse(readFileSync(`${DATA}/window.json`, 'utf8')) : null;
+  // (Page-driven resizes include Windows' invisible border on Electron 45, so allow a few pixels.)
+  check('Window size and position are saved', saved && Math.abs(saved.width - tw) <= 24 && Math.abs(saved.height - th) <= 24 && saved.x === 140 && saved.y === 90, saved);
+}
 
 check('No errors or warnings in the console (besides the deliberate test crash)', !errors.filter((e) => !/Test crash/.test(e) && !/The above error occurred/.test(e)).length, errors);
 console.log(results.join('\n'));
-console.log(`\n${results.filter((r) => r.startsWith('PASS')).length}/${results.length} passed`);
+const skipped = results.filter((r) => r.startsWith('SKIP')).length;
+console.log(`\n${results.filter((r) => r.startsWith('PASS')).length}/${results.length - skipped} passed${skipped ? ` (${skipped} skipped)` : ''}`);
 ws.close(); process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);

@@ -42,8 +42,18 @@ $wsb = Join-Path $work 'zeroplus-test.wsb'
 </Configuration>
 "@ | Set-Content $wsb -Encoding utf8
 
-Write-Host "Starting Windows Sandbox: new $New, previous $Previous (no network, wiped afterwards)…"
+Write-Host "Starting Windows Sandbox: new $New, previous $Previous (no network, wiped afterwards)..."
+# Windows runs one Sandbox at a time; right after another one closes, a launch can silently do
+# nothing. If the test hasn't started writing its log after 2 minutes, launch once more.
 Start-Process $sandboxExe -ArgumentList "`"$wsb`""
+$t0 = Get-Date
+while (-not (Test-Path (Join-Path $results 'log.txt')) -and ((Get-Date) - $t0).TotalMinutes -lt 2) { Start-Sleep 5 }
+if (-not (Test-Path (Join-Path $results 'log.txt'))) {
+  Write-Host 'Sandbox did not start; trying again...'
+  Get-Process WindowsSandbox* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep 15
+  Start-Process $sandboxExe -ArgumentList "`"$wsb`""
+}
 $t0 = Get-Date
 while (-not (Test-Path (Join-Path $results 'results.json')) -and ((Get-Date) - $t0).TotalMinutes -lt $TimeoutMinutes) { Start-Sleep 5 }
 Start-Sleep 2
@@ -52,6 +62,7 @@ Get-Process WindowsSandbox*, WindowsSandboxClient*, WindowsSandboxRemoteSession*
 if (-not (Test-Path (Join-Path $results 'results.json'))) { Write-Host 'No results (timed out). Log:'; Get-Content (Join-Path $results 'log.txt') -ErrorAction SilentlyContinue; exit 1 }
 $r = Get-Content (Join-Path $results 'results.json') -Raw | ConvertFrom-Json
 $failed = 0
-foreach ($p in $r.PSObject.Properties) { $s = if ($p.Value.ok) { 'PASS' } else { $failed++; 'FAIL' }; Write-Host "$s  $($p.Name)$(if ($p.Value.detail) { "  ($($p.Value.detail))" })" }
-Write-Host "`n$($r.PSObject.Properties.Count - $failed)/$($r.PSObject.Properties.Count) passed. Screenshots: $results"
+$props = @($r.PSObject.Properties)
+foreach ($p in $props) { $s = if ($p.Value.ok) { 'PASS' } else { $failed++; 'FAIL' }; Write-Host "$s  $($p.Name)$(if ($p.Value.detail) { "  ($($p.Value.detail))" })" }
+Write-Host "`n$($props.Count - $failed)/$($props.Count) passed. Screenshots and logs: $results"
 exit [int]($failed -gt 0)
