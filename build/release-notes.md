@@ -11,4 +11,11 @@
 
 Zero+ updates itself: if you already have it, this version downloads in the background and installs quietly the next time Zero+ restarts. New here? Download **ZeroPlus-Setup-1.4.2.exe** below.
 
+### 🔍 Check your download
+SHA-256 of `ZeroPlus-Setup-1.4.2.exe` (also shown next to the file below):
+```
+32133ebef80d82224a524c2d34c2cefdf37f8e7ae89393c3377686650e629171
+```
+In PowerShell, in the folder you downloaded to, run `Get-FileHash .\ZeroPlus-Setup-1.4.2.exe -Algorithm SHA256` and check it matches. If it doesn't, don't run the file. More in [Privacy and security](https://github.com/JakeCoolnia/ZeroPlus#️-privacy-and-security).
+
 > Zero+ is an unofficial app and isn't made, endorsed or supported by eero or Amazon. It comes with no warranty.
