@@ -48,6 +48,7 @@ try {
   failed += run('local-data.mjs') ? 1 : 0;
   failed += run('pages-and-themes.mjs', '6', data) ? 1 : 0;
   failed += run('leaks-overlays.mjs') ? 1 : 0;
+  failed += run('timed-pause.mjs') ? 1 : 0;
   failed += run('crash-recovery.mjs', data) ? 1 : 0; // last: it crashes processes on purpose
 } catch (e) {
   console.error(e.message);

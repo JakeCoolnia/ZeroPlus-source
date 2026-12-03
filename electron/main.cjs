@@ -11,6 +11,7 @@ const { drawIcon, drawIco, drawDot } = require('./icon.cjs');
 const { wakeOnLan } = require('./wol.cjs');
 const { signInWithAmazon, signInWithEeroWebsite } = require('./external-signin.cjs');
 const { setupCrashHandling } = require('./crash.cjs');
+const { PauseTimers } = require('./pause-timers.cjs');
 
 // Data lives in %APPDATA%\Zero+. The app used to be called MeshDeck, so on first launch an old
 // "MeshDeck" folder is moved across (sign-in, preferences, alert state and signal history all
@@ -430,7 +431,16 @@ function fixShortcutAppId() {
   } catch { /* ignore */ }
 }
 
-const monitor = new Monitor({ client, store, notify, onStatus: setTrayStatus, onBattery: () => powerMonitor.isOnBatteryPower() });
+// Timed pauses ("pause for an hour"): kept and resumed here, so they work with the window closed.
+const pauseTimers = new PauseTimers({
+  client, store, notify,
+  onChange: (list) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('pause:changed', list); },
+});
+const deviceKey = (d) => `device:${String(d?.mac ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase()}`;
+const monitor = new Monitor({
+  client, store, notify, onStatus: setTrayStatus, onBattery: () => powerMonitor.isOnBatteryPower(),
+  onDevices: (devices) => pauseTimers.observeDevices(devices, deviceKey),
+});
 
 // ---------- Updater ----------
 function sendUpdater(status, extra = {}) {
@@ -581,6 +591,11 @@ function registerIpc() {
   handle('app:outages', () => store.getOutages());
   handle('app:speedLog', () => store.readJson('speedlog.json', []));
   handle('app:timeline', () => store.readJson('timeline.json', { devices: {} }));
+  // Timed pauses: the page pauses with eero, then hands over the request that resumes it.
+  handle('app:weeklySummary', () => monitor.summary(store.getPrefs()));
+  handle('pause:list', () => pauseTimers.list());
+  handle('pause:set', (timer) => pauseTimers.set(timer));
+  handle('pause:cancel', (key) => pauseTimers.cancel(String(key ?? '')));
   handle('app:notes', () => store.readJson('notes.json', {}));
   handle('app:setNote', (mac, text) => {
     const key = String(mac ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase();
@@ -700,10 +715,11 @@ if (!app.requestSingleInstanceLock()) {
     setupUpdater();
     app.on('before-quit', saveBounds);
     monitor.start();
+    pauseTimers.fire(); // anything that came due while Zero+ was closed
     // Sleep and wake: check soon after waking (once Wi‑Fi has reconnected), and switch to a
     // slower check rhythm on battery.
     powerMonitor.on('suspend', () => monitor.pause());
-    powerMonitor.on('resume', () => monitor.resume(15_000));
+    powerMonitor.on('resume', () => { monitor.resume(15_000); setTimeout(() => pauseTimers.fire(), 15_000); });
     powerMonitor.on('on-battery', () => monitor.reschedule());
     powerMonitor.on('on-ac', () => monitor.reschedule());
     app.on('activate', () => {

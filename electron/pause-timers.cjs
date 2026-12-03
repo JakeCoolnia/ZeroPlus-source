@@ -1,0 +1,144 @@
+'use strict';
+/**
+ * Timed pause: "pause this device / profile for an hour". The page pauses it with eero as usual,
+ * then hands Zero+'s background process a timer holding the exact request that resumes it.
+ * Timers are saved (pauses.json), so they survive the window closing, Zero+ restarting and the
+ * PC sleeping: anything overdue is resumed as soon as Zero+ can reach eero again.
+ *
+ * Resuming tries each address in turn and moves on only when eero says it doesn't exist
+ * (404/405), the same way the page makes changes.
+ */
+
+const FILE = 'pauses.json';
+const MAX_TIMERS = 100;
+const MAX_AHEAD_MS = 7 * 24 * 3600_000; // a timed pause is at most a week
+const RETRY_MS = 60_000; // eero or the internet unreachable: try again in a minute
+const MAX_ARM_MS = 60 * 60_000; // re-check at least hourly (clock changes, long sleeps)
+const PATH_RE = /^\/2\.\d\/networks\/\d+\/(devices|profiles)\/[^/?#\s]{1,120}$/;
+
+function clean(t, now) {
+  if (!t || typeof t !== 'object') return null;
+  const kind = t.kind === 'device' || t.kind === 'profile' ? t.kind : null;
+  const key = typeof t.key === 'string' && t.key.length <= 200 ? t.key : null;
+  const name = typeof t.name === 'string' ? t.name.slice(0, 120) : '';
+  const until = Number(t.until);
+  const paths = Array.isArray(t.paths) ? t.paths.filter((p) => typeof p === 'string' && PATH_RE.test(p)).slice(0, 3) : [];
+  if (!kind || !key || !paths.length || !Number.isFinite(until) || until > now + MAX_AHEAD_MS) return null;
+  return { kind, key, name, until, paths, setAt: Number(t.setAt) || now };
+}
+
+class PauseTimers {
+  /**
+   * client: the eero client (request(method, path, { body })); store: readJson/writeJson/getToken;
+   * notify(title, body, page): a desktop notification; onChange(list): tell open windows.
+   */
+  constructor({ client, store, notify, onChange, now = () => Date.now() }) {
+    this.client = client;
+    this.store = store;
+    this.notify = notify;
+    this.onChange = onChange;
+    this.now = now;
+    this.timer = null;
+    this.firing = null;
+  }
+
+  list() {
+    const raw = this.store.readJson(FILE, []);
+    return (Array.isArray(raw) ? raw : []).map((t) => clean(t, this.now())).filter(Boolean);
+  }
+
+  save(list) {
+    this.store.writeJson(FILE, list);
+    try { this.onChange?.(list); } catch { /* a window closing mid-send */ }
+    this.arm();
+  }
+
+  /** Add or replace the timer for a device or profile. Returns the saved timer. */
+  set(timer) {
+    const now = this.now();
+    const t = clean({ ...timer, setAt: now }, now);
+    if (!t) throw new Error('That pause timer isn’t valid.');
+    if (t.until <= now) throw new Error('Pick a time in the future.');
+    const list = this.list().filter((x) => x.key !== t.key);
+    list.push(t);
+    list.sort((a, b) => a.until - b.until);
+    this.save(list.slice(0, MAX_TIMERS));
+    return t;
+  }
+
+  /** Forget a timer (resumed early, paused indefinitely, or undone). */
+  cancel(key) {
+    const list = this.list();
+    const next = list.filter((x) => x.key !== key);
+    if (next.length !== list.length) this.save(next);
+    return true;
+  }
+
+  /** Devices eero says aren't paused any more (resumed elsewhere) drop their timers. */
+  observeDevices(devices, keyOf) {
+    const list = this.list();
+    const running = new Set((devices ?? []).filter((d) => !d.paused).map(keyOf));
+    const next = list.filter((t) => !(t.kind === 'device' && running.has(t.key)));
+    if (next.length !== list.length) this.save(next);
+  }
+
+  /** Wake at the next due time (or within the hour). */
+  arm(afterMs) {
+    clearTimeout(this.timer);
+    const list = this.list();
+    if (!list.length) return;
+    const wait = afterMs ?? Math.max(0, Math.min(list[0].until - this.now(), MAX_ARM_MS));
+    this.timer = setTimeout(() => this.fire().catch(() => {}), wait);
+    this.timer.unref?.();
+  }
+
+  /** Resume everything that's due. Safe to call any time (after sleep, at startup). */
+  fire() {
+    if (!this.firing) this.firing = this.doFire().finally(() => { this.firing = null; });
+    return this.firing;
+  }
+
+  async doFire() {
+    const now = this.now();
+    const due = this.list().filter((t) => t.until <= now);
+    if (!due.length) return this.arm();
+    if (!this.store.getToken()) return this.arm(RETRY_MS * 2); // signed out: keep them for later
+    let retry = false;
+    const done = new Set();
+    const resumed = [];
+    for (const t of due) {
+      const result = await this.resume(t);
+      if (result === 'retry') { retry = true; continue; }
+      done.add(t.key);
+      if (result === 'ok') resumed.push(t);
+      else this.notify?.(`Couldn’t resume ${t.name || 'a paused device'}`, 'eero didn’t accept it. Resume it in Zero+ or the eero app.', t.kind === 'profile' ? 'profiles' : 'devices');
+    }
+    if (done.size) {
+      const list = this.list().filter((x) => !done.has(x.key) || x.until > now); // a newer timer set meanwhile stays
+      this.store.writeJson(FILE, list);
+      try { this.onChange?.(list); } catch { /* ignore */ }
+    }
+    if (resumed.length === 1) this.notify?.(`${resumed[0].name || 'A paused device'} is back online`, 'Its timed pause ended, so its internet is on again.', resumed[0].kind === 'profile' ? 'profiles' : 'devices');
+    else if (resumed.length > 1) this.notify?.(`${resumed.length} timed pauses ended`, resumed.map((t) => t.name).filter(Boolean).slice(0, 4).join(', '), 'devices');
+    this.arm(retry ? RETRY_MS : undefined);
+  }
+
+  /** 'ok', 'retry' (couldn't reach eero) or 'failed' (eero refused). */
+  async resume(t) {
+    for (const path of t.paths) {
+      try {
+        await this.client.request('PUT', path, { body: { paused: false } });
+        return 'ok';
+      } catch (e) {
+        if (e?.status === 404 || e?.status === 405) continue;
+        if (e?.code === 'network' || e?.status === 0 || e?.status >= 500 || e?.status === 429 || e?.status === 401) return 'retry';
+        return 'failed';
+      }
+    }
+    return 'failed';
+  }
+
+  stop() { clearTimeout(this.timer); }
+}
+
+module.exports = { PauseTimers, clean, PATH_RE };

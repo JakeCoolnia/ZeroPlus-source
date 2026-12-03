@@ -23,6 +23,7 @@
  * Alerts respect the master switch, each alert's own switch, and quiet hours.
  */
 const { execFile } = require('child_process');
+const { weeklySummary, summaryLine, weekKey } = require('./summary.cjs');
 
 const POLL_MS = 2 * 60 * 1000;
 const BATTERY_POLL_MS = 5 * 60 * 1000; // slower on a laptop running on battery
@@ -34,6 +35,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const TIMELINE_DAYS = 30;
 const MAX_SPANS = 800; // per device; plenty for 30 days of comings and goings
 const MAX_SPEED_LOG = 3000;
+const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000; // look for eeroOS updates four times a day
+const MAX_EERO_LOG = 500;
 
 const list = (x) => (Array.isArray(x) ? x : Array.isArray(x?.data) ? x.data : []);
 const macKey = (m) => String(m ?? '').replace(/[:-]/g, '').toLowerCase();
@@ -86,12 +89,13 @@ function ping(ip) {
 }
 
 class Monitor {
-  constructor({ client, store, notify, onStatus, onBattery }) {
+  constructor({ client, store, notify, onStatus, onBattery, onDevices }) {
     this.client = client;
     this.store = store;
     this.notify = notify; // (title, body, page?) => void
     this.onStatus = onStatus; // (problem: string | null) => void, for the tray icon
     this.onBattery = onBattery ?? (() => false); // () => boolean
+    this.onDevices = onDevices; // (devices) => void, e.g. timed pauses that were resumed elsewhere
     this.pendingAlerts = [];
     this.paused = false;
     this.lastPrune = 0;
@@ -134,7 +138,7 @@ class Monitor {
    * setting: internet, eero, device, presence or cap.
    */
   alert(kind, prefs, title, body, page) {
-    const own = { internet: 'alertInternet', eero: 'alertEeroOffline', device: 'alertNewDevice', presence: 'alertPresence', cap: 'alertDataCap' }[kind];
+    const own = { internet: 'alertInternet', eero: 'alertEeroOffline', device: 'alertNewDevice', presence: 'alertPresence', cap: 'alertDataCap', slow: 'alertSlowSpeed', update: 'alertEeroUpdate' }[kind];
     if (!prefs.alertsEnabled || (own && !prefs[own])) return false;
     if (inQuietHours(prefs) && !(kind === 'internet' && prefs.quietAllowInternet)) return false;
     if (kind === 'internet') this.notify(title, body, page);
@@ -231,6 +235,7 @@ class Monitor {
         if (alerts && was !== undefined && was !== isUp) {
           this.alert('eero', prefs, isUp ? `${e.location} eero is back online` : `${e.location} eero is offline`, isUp ? 'Devices can use it again.' : 'Devices nearby may lose Wi‑Fi until it reconnects.', 'eeros');
         }
+        if (!first && was !== undefined && was !== isUp) this.logEero(id, e.location, isUp);
         state.eeros[id] = isUp;
       }
 
@@ -261,9 +266,14 @@ class Monitor {
       }
       for (const k of Object.keys(state.presence)) if (!watched.some((w) => macKey(w.mac) === k)) delete state.presence[k];
 
+      try { this.onDevices?.(devices); } catch (err) { console.warn('[monitor] onDevices:', err?.message); }
+
       // History kept on this PC: device timeline and speed results; then maybe a scheduled test.
       this.recordTimeline(devices, prevCheck);
-      this.recordSpeed(net, state);
+      const result = this.recordSpeed(net, state);
+      if (result && !first) this.checkSlow(result, prefs);
+      await this.checkFirmware(N, state, prefs, netName, first);
+      this.maybeWeeklySummary(state, prefs);
       await this.maybeSpeedTest(N, net, state, prefs);
       // Trim old outages and speed results once a day.
       if (Date.now() - this.lastPrune > 24 * 3600_000) { this.lastPrune = Date.now(); this.store.pruneHistory?.(prefs.historyDays); }
@@ -304,6 +314,42 @@ class Monitor {
       this.flushAlerts(this.netName);
       this.reportStatus(state);
     }
+  }
+
+  /** When each eero went offline and came back (for the weekly summary). */
+  logEero(id, location, up) {
+    const log = this.store.readJson('eerolog.json', []);
+    const rows = Array.isArray(log) ? log : [];
+    const now = new Date().toISOString();
+    const open = [...rows].reverse().find((r) => r.id === id && !r.end);
+    if (!up && !open) rows.push({ id, location: location || 'eero', start: now, end: null });
+    else if (up && open) open.end = now;
+    else return;
+    this.store.writeJson('eerolog.json', rows.slice(-MAX_EERO_LOG));
+  }
+
+  /** Monday from 9 am: one short summary of the past week (once a week, not in quiet hours). */
+  maybeWeeklySummary(state, prefs, now = new Date()) {
+    if (!prefs.alertsEnabled || prefs.weeklySummary === false) return false;
+    if (now.getDay() !== 1 || now.getHours() < 9) return false;
+    const week = weekKey(now);
+    if (state.summaryWeek === week || inQuietHours(prefs, now)) return false;
+    const s = this.summary(prefs, now.getTime());
+    state.summaryWeek = week; // also when there's too little history: try again next week
+    if (!s.enoughData) return false;
+    this.notify('Your network last week', summaryLine(s), 'overview');
+    return true;
+  }
+
+  summary(prefs, now = Date.now()) {
+    return weeklySummary({
+      outages: this.store.getOutages(),
+      speedlog: this.store.readJson('speedlog.json', []),
+      timeline: this.store.readJson('timeline.json', { devices: {} }),
+      eerolog: this.store.readJson('eerolog.json', []),
+      planDown: prefs.planDown,
+      now,
+    });
   }
 
   /** One line for the tray tooltip and badge, or null when all is well. */
@@ -357,18 +403,45 @@ class Monitor {
     return changed;
   }
 
-  /** Log eero's latest speed result once (eero's own history is short). */
+  /** Log eero's latest speed result once (eero's own history is short). Returns the new row, if any. */
   recordSpeed(net, state) {
     const sp = net?.speed;
     const at = sp?.date;
-    if (!at || !Number.isFinite(Date.parse(at))) return;
+    if (!at || !Number.isFinite(Date.parse(at))) return null;
     const log = this.store.readJson('speedlog.json', []);
     const rows = Array.isArray(log) ? log : [];
-    if (rows.slice(-20).some((r) => r.at === at)) return;
+    if (rows.slice(-20).some((r) => r.at === at)) return null;
     const scheduled = !!state.speedPendingAt && Date.parse(at) >= state.speedPendingAt - 60_000;
     if (scheduled) state.speedPendingAt = null;
-    rows.push({ at, down: mbps(sp.down), up: mbps(sp.up), scheduled });
+    const row = { at, down: mbps(sp.down), up: mbps(sp.up), scheduled };
+    rows.push(row);
     this.store.writeJson('speedlog.json', rows.slice(-MAX_SPEED_LOG));
+    return row;
+  }
+
+  /** A new speed result well below the plan the user entered: say so (once per result). */
+  checkSlow(row, prefs) {
+    const plan = Number(prefs.planDown) || 0;
+    const pct = Math.min(95, Math.max(10, Number(prefs.slowSpeedPct) || 50));
+    if (plan <= 0 || row.down == null || Date.now() - Date.parse(row.at) > 6 * 3600_000) return false;
+    if (row.down >= (plan * pct) / 100) return false;
+    const share = Math.round((row.down / plan) * 100);
+    return this.alert('slow', prefs, 'Internet is slower than usual',
+      `A speed test got ${Math.round(row.down)} Mbps down, ${share}% of your ${plan} Mbps plan.`, 'internet');
+  }
+
+  /** eeroOS update ready to install: say so once per new version (checked every few hours). */
+  async checkFirmware(N, state, prefs, netName, first) {
+    if (Date.now() - (state.updateCheckedAt || 0) < UPDATE_EVERY_MS) return false;
+    state.updateCheckedAt = Date.now();
+    const u = await this.client.request('GET', `${N}/updates`, { maxAge: SHARE_MS }).catch(() => null);
+    if (!u) return false;
+    const ver = String(u.target_firmware ?? u.update_to_firmware ?? '').replace(/^v/, '').split('-')[0];
+    if (!u.has_update || !ver) return false;
+    if (state.updateSeen === ver) return false;
+    state.updateSeen = ver;
+    if (first) return false; // a fresh install learns what's pending without an alert
+    return this.alert('update', prefs, 'eeroOS update ready', `eeroOS ${ver} is ready to install on ${netName}. Install it now or let eero do it overnight.`, 'updates');
   }
 
   /** Start a speed test when automatic tests are on and the last result (from anyone) is old enough. */

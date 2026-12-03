@@ -5,6 +5,9 @@ import { eero } from '../lib/api';
 import { deviceName, fmtBytes, fmtNum, isOnline, speedValue, timeAgo } from '../lib/format';
 import { Badge, Button, Card, Empty, PageHeader, Skeleton, StatusDot, Toggle, cx } from '../components/ui';
 import { DeviceIcon } from '../components/DeviceIcon';
+import { profileTimerKey, usePauseTimers } from '../lib/pauseTimers';
+import { PauseLeft } from '../components/PauseFor';
+import { WeeklySummaryCard } from '../components/WeeklySummary';
 
 export default function Overview() {
   const { nid, go, speedtest, prefs } = useApp();
@@ -14,6 +17,7 @@ export default function Overview() {
   const { data: profiles } = useProfiles();
   const usage = useUsage24h();
   const { run, busy } = useAction();
+  const timers = usePauseTimers();
   const guard = useGuard();
 
   const stats = useMemo(() => {
@@ -152,7 +156,7 @@ export default function Overview() {
                     <span className={cx('ov-avatar', p.paused && 'paused')}>{String(p.name).slice(0, 1).toUpperCase()}</span>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <b className="ellipsis">{p.name}</b>
-                      <span>{p.paused ? 'Paused' : 'Online'} · {n} device{n === 1 ? '' : 's'}</span>
+                      <span>{p.paused ? 'Paused' : 'Online'} · {n} device{n === 1 ? '' : 's'} {p.paused && <PauseLeft timer={timers.get(profileTimerKey(p))} />}</span>
                     </div>
                     <Toggle checked={!p.paused} disabled={busy === `pause:${p.url}`} label={`${p.name} internet`}
                       onChange={(on) => run(`pause:${p.url}`, () => eero.updateProfile(nid!, p, { paused: !on }), on ? `${p.name} resumed.` : `${p.name} paused.`, () => eero.updateProfile(nid!, p, { paused: on }))} />
@@ -163,6 +167,8 @@ export default function Overview() {
           )}
         </Card>
       </div>
+
+      <WeeklySummaryCard />
     </div>
   );
 }

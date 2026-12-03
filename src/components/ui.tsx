@@ -126,9 +126,9 @@ export function PasswordInput({ value, onChange, placeholder, autoFocus }: { val
   );
 }
 
-export function Select({ value, onChange, options, className }: { value: string | number; onChange(v: string): void; options: { value: string | number; label: string }[]; className?: string }) {
+export function Select({ value, onChange, options, className, disabled }: { value: string | number; onChange(v: string): void; options: { value: string | number; label: string }[]; className?: string; disabled?: boolean }) {
   return (
-    <select className={cx('input select', className)} value={value} onChange={(e) => onChange(e.target.value)}>
+    <select className={cx('input select', className)} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
   );

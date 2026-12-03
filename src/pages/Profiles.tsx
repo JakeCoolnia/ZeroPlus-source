@@ -4,6 +4,8 @@ import ProfileBlockList, { domainsOf } from './ProfileBlockList';
 import { useAction, useApp, useDefaultProfile, useDevices, useGuard, useNetwork, useProfiles } from '../state';
 import { ScheduleFields } from './settings/AdvancedNetwork';
 import { eero } from '../lib/api';
+import { profileTarget, usePauseTimers, profileTimerKey } from '../lib/pauseTimers';
+import { PauseForSelect, PauseLeft, timedPause } from '../components/PauseFor';
 import { deviceName } from '../lib/format';
 import { Badge, BetaBadge, Button, Card, Empty, ErrorState, Field, Input, Modal, PageHeader, SettingRow, Skeleton, Toggle } from '../components/ui';
 import { deviceIcon } from '../components/DeviceIcon';
@@ -27,6 +29,7 @@ export default function Profiles() {
   const { data: devices } = useDevices();
   const { data: net } = useNetwork();
   const { run, busy } = useAction();
+  const timers = usePauseTimers();
   const guard = useGuard();
   const [editing, setEditing] = useState<any | 'new' | null>(null);
   const [filtersFor, setFiltersFor] = useState<any>(null);
@@ -63,7 +66,7 @@ export default function Profiles() {
                   <div className="profile-av" style={{ background: `color-mix(in srgb, ${hue} 18%, transparent)`, color: hue }}>{p.name?.[0]?.toUpperCase()}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <h3>{p.name}</h3>
-                    <p>{m.length} device{m.length === 1 ? '' : 's'}{p.paused && ' · Internet paused'}</p>
+                    <p>{m.length} device{m.length === 1 ? '' : 's'}{p.paused && ' · Internet paused'} <PauseLeft timer={p.paused ? timers.get(profileTimerKey(p)) : undefined} /></p>
                   </div>
                   <Button size="sm" variant="ghost" icon={Trash2} loading={busy === `del:${p.url}`} title="Delete profile" aria-label={`Delete ${p.name}`} onClick={async () => {
                     if (await guard({ title: `Delete “${p.name}”?`, body: 'Devices in this profile stay on your network. Only the grouping is removed.', confirmLabel: 'Delete profile', danger: true }))
@@ -72,6 +75,12 @@ export default function Profiles() {
                   <Toggle checked={!p.paused} label={`${p.name} internet`} disabled={busy === `pause:${p.url}`}
                     onChange={(on) => run(`pause:${p.url}`, () => eero.updateProfile(nid!, p, { paused: !on }), on ? `${p.name} resumed.` : `${p.name} paused.`, () => eero.updateProfile(nid!, p, { paused: on }))} />
                 </div>
+                {!p.paused && (
+                  <div className="profile-pause">
+                    <PauseForSelect label={`Pause ${p.name} for a while`} disabled={busy === `pause:${p.url}`}
+                      onPick={(c) => timedPause(run, `pause:${p.url}`, profileTarget(nid!, p), c, () => eero.updateProfile(nid!, p, { paused: true }), () => eero.updateProfile(nid!, p, { paused: false }))} />
+                  </div>
+                )}
                 <div className="chips">
                   {m.slice(0, 6).map((d) => {
                     const Icon = deviceIcon(d);

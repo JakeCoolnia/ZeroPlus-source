@@ -33,6 +33,10 @@ const DEFAULT_PREFS = {
   alertNewDevice: true,
   alertPresence: true,
   alertDataCap: true,
+  alertSlowSpeed: true, // a speed test well below your plan
+  slowSpeedPct: 50, // …below this % of the plan's download speed
+  alertEeroUpdate: true, // an eeroOS update is ready
+  weeklySummary: true, // a short summary every Monday morning
   watched: [], // [{ mac, name }] devices to announce arriving / leaving
   // Monthly data allowance (GB, 0 = off) and the day the billing month starts
   capGB: 0,
@@ -185,6 +189,11 @@ function pruneHistory(days = getPrefs().historyDays) {
     const kept = log.filter((r) => Date.parse(r.at) >= cutoff);
     if (kept.length !== log.length) writeJson('speedlog.json', kept);
   }
+  const eeros = readJson('eerolog.json', []);
+  if (Array.isArray(eeros)) {
+    const kept = eeros.filter((r) => !r.end || Date.parse(r.end) >= cutoff);
+    if (kept.length !== eeros.length) writeJson('eerolog.json', kept);
+  }
 }
 
 /**
@@ -231,7 +240,7 @@ function importLocal(data) {
 
 /** Everything Zero+ has recorded on this PC (not settings or the sign-in). */
 function clearLocalData() {
-  for (const f of ['outages.json', 'speedlog.json', 'timeline.json', 'notes.json', 'errors.log']) {
+  for (const f of ['outages.json', 'speedlog.json', 'timeline.json', 'notes.json', 'errors.log', 'eerolog.json']) { // not pauses.json: running timers must still resume
     try { fs.unlinkSync(file(f)); } catch { /* none */ }
   }
 }

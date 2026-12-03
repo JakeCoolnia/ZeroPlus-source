@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import {
-  ArrowRight, Gauge, Moon, Pause, Play, Power, RefreshCw, RotateCcw, Router, Search, Settings2, Smartphone, Sparkles, Sun, Users,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowRight, Gauge, Moon, Pause, Play, Power, RefreshCw, RotateCcw, Router, Search, Settings2, Smartphone, Sparkles, Sun, Users, type LucideIcon, Timer } from 'lucide-react';
 import { useAction, useApp, useDevices, useEeros, useGuard, useProfiles } from '../state';
 import { eero, macKey } from '../lib/api';
+import { deviceTarget, profileTarget } from '../lib/pauseTimers';
+import { timedPause } from './PauseFor';
 import { deviceName } from '../lib/format';
 import { useNotes } from '../lib/notes';
 import { requestFocus } from '../lib/focus';
@@ -145,13 +144,35 @@ export function QuickSearch() {
                 run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: !was }), `${deviceName(d)} ${was ? 'resumed' : 'paused'}.`, () => eero.updateDevice(nid!, d, { paused: was }));
               }}>{d.paused ? <Play size={13} /> : <Pause size={13} />}{d.paused ? 'Resume' : 'Pause'}</button>
             )}
+            {!d.blacklisted && !d.paused && (
+              <button type="button" className="kbar-mini" title="Pause for 1 hour, then resume by itself" onClick={(e) => {
+                e.stopPropagation();
+                timedPause(run, `pause:${d.mac}`, deviceTarget(nid!, d, deviceName(d)), '1h', () => eero.updateDevice(nid!, d, { paused: true }), () => eero.updateDevice(nid!, d, { paused: false }));
+              }}><Timer size={13} />1 h</button>
+            )}
             {!d.connected && d.mac && <button type="button" className="kbar-mini" title="Send a Wake-on-LAN signal" onClick={(e) => { e.stopPropagation(); wake(d); }}><Power size={13} />Wake</button>}
           </>
         ),
       });
     }
     for (const e of eeros ?? []) add({ id: `e:${e.url}`, group: 'eeros', icon: Router, label: `${e.location ?? 'eero'} eero`, sub: [e.gateway ? 'Gateway' : null, e.model, e.status].filter(Boolean).join(' · '), words: `${e.serial ?? ''} ${e.ip_address ?? ''}`, run: () => { requestFocus('eeros', e.url); go('eeros'); } });
-    for (const p of profiles ?? []) add({ id: `pr:${p.url}`, group: 'Profiles', icon: Users, label: p.name, sub: p.paused ? 'Paused' : 'Profile', words: 'profile family', run: () => go('profiles') });
+    for (const p of profiles ?? []) add({
+      id: `pr:${p.url}`, group: 'Profiles', icon: Users, label: p.name, sub: p.paused ? 'Paused' : 'Profile', words: 'profile family pause', run: () => go('profiles'),
+      extra: (
+        <>
+          <button type="button" className="kbar-mini" title={p.paused ? 'Resume internet' : 'Pause internet'} onClick={(e) => {
+            e.stopPropagation(); const was = !!p.paused;
+            run(`pause:${p.url}`, () => eero.updateProfile(nid!, p, { paused: !was }), `${p.name} ${was ? 'resumed' : 'paused'}.`, () => eero.updateProfile(nid!, p, { paused: was }));
+          }}>{p.paused ? <Play size={13} /> : <Pause size={13} />}{p.paused ? 'Resume' : 'Pause'}</button>
+          {!p.paused && (
+            <button type="button" className="kbar-mini" title="Pause for 1 hour, then resume by itself" onClick={(e) => {
+              e.stopPropagation();
+              timedPause(run, `pause:${p.url}`, profileTarget(nid!, p), '1h', () => eero.updateProfile(nid!, p, { paused: true }), () => eero.updateProfile(nid!, p, { paused: false }));
+            }}><Timer size={13} />1 h</button>
+          )}
+        </>
+      ),
+    });
     return out;
   }, [open, devices, eeros, profiles, notes, isDark]); // eslint-disable-line react-hooks/exhaustive-deps
 

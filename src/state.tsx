@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { appApi, auth, bridge, eero, eeroMore, idFromUrl, list, setMode, getMode, withSharedData, type Prefs } from './lib/api';
+import { pauseTimers } from './lib/pauseTimers';
 import { clearCache, clearSavedData, invalidate, useQuery } from './lib/query';
 import { resetDemo } from './lib/demo';
 import { applyTheme, onSystemThemeChange } from './lib/theme';
@@ -14,7 +15,7 @@ const DEFAULT_PREFS: Prefs = {
   autoCheckUpdates: true, autoDownloadUpdates: true, updateChannel: 'stable', refreshInterval: 60,
   accent: 'blue', theme: 'dark', accentCustom: '', lastSeenVersion: '', confirmDangerous: true, lastNetworkId: null, planDown: 0, planUp: 0, planName: '',
   keepInTray: true, startAtLogin: false, alertsEnabled: true, alertInternet: true, alertEeroOffline: true, alertNewDevice: true,
-  alertPresence: true, alertDataCap: true, watched: [], capGB: 0, capResetDay: 1,
+  alertPresence: true, alertDataCap: true, alertSlowSpeed: true, slowSpeedPct: 50, alertEeroUpdate: true, weeklySummary: true, watched: [], capGB: 0, capResetDay: 1,
   quietHours: false, quietStart: '22:00', quietEnd: '07:00', quietAllowInternet: true, speedSchedule: 0,
   historyDays: 90, hardwareAcceleration: true, trayClick: 'quick', gpuAutoDisabledAt: '',
 };
@@ -134,6 +135,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })();
   }, [loadAccount]);
 
+  // A timed pause ended (Zero+ resumed something): show it straight away.
+  useEffect(() => {
+    let count = -1;
+    pauseTimers.list().then((l) => { if (count < 0) count = l.length; }).catch(() => {});
+    return pauseTimers.subscribe((list) => {
+      if (count >= 0 && list.length < count && nid) invalidate(`net:${nid}`);
+      count = list.length;
+    });
+  }, [nid]);
+
   // Settings Zero+ changes by itself (graphics acceleration after a graphics crash).
   useEffect(() => bridge?.app.onPrefsChanged?.((p) => setPrefs({ ...DEFAULT_PREFS, ...p })), []);
 
@@ -152,6 +163,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try { await auth.logout(); } catch { /* ignore */ }
     }
     resetDemo();
+    pauseTimers.resetDemo();
     clearCache();
     clearSavedData();
     resetNotes();
@@ -306,6 +318,17 @@ export function useUsage24h() {
   const byMac = useMemo(() => new Map((q.data ?? []).map((r) => [r.mac, r])), [q.data]);
   const top = useMemo(() => [...(q.data ?? [])].filter((r) => r.down + r.up > 0).sort((a, b) => b.down + b.up - (a.down + a.up)), [q.data]);
   return { ...q, byMac, top };
+}
+
+/** Bytes per device over the last 7 days (eero Plus), most first. Empty when unavailable. */
+export function useUsage7d() {
+  const q = useNetQuery<DeviceUsage[]>('usage7d', (nid) => {
+    const end = new Date();
+    const start = new Date(end.getTime() - 7 * 24 * 3600e3);
+    return eero.usageBreakdown(nid, start.toISOString(), end.toISOString());
+  });
+  const top = useMemo(() => [...(q.data ?? [])].filter((r) => r.down + r.up > 0).sort((a, b) => b.down + b.up - (a.down + a.up)), [q.data]);
+  return { ...q, top };
 }
 
 /**

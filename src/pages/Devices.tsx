@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
-import { Activity, Ban, Cable, ClipboardCopy, Eye, Info, Pause, Pin, Play, Power, Router, Search, Share2, ShieldBan, Smartphone, Wifi } from 'lucide-react';
+import { Activity, Ban, Cable, ClipboardCopy, Eye, Info, Pause, Pin, Play, Power, Router, Search, Share2, ShieldBan, Smartphone, Timer, Wifi } from 'lucide-react';
 import { useAction, useApp, useDevices, useGuard, useProfiles, useUsage24h } from '../state';
 import { appApi, bridge, eero, macKey as noteKey } from '../lib/api';
 import { band, deviceName, fmtBytes, signalBars, signalDbm, timeAgo } from '../lib/format';
@@ -10,6 +10,8 @@ import { useContextMenu, type MenuItem } from '../components/ContextMenu';
 import { requestFocus, useFocusTarget } from '../lib/focus';
 import { useNotes } from '../lib/notes';
 import { DeviceNote, DeviceTimeline } from '../components/DeviceTimeline';
+import { PAUSE_CHOICES, deviceTarget, deviceTimerKey, usePauseTimers } from '../lib/pauseTimers';
+import { PauseForSelect, PauseLeft, timedPause } from '../components/PauseFor';
 
 type Filter = 'all' | 'online' | 'offline' | 'paused' | 'wireless' | 'wired' | 'guest' | 'blocked';
 type Sort = 'name' | 'usage' | 'signal' | 'ip';
@@ -30,6 +32,7 @@ const BANDS = [
 ];
 
 export default function Devices() {
+  const timers = usePauseTimers();
   const { data: devices, error, refetch } = useDevices();
   const { byMac } = useUsage24h();
   const used = (d: any) => { const u = byMac.get(macKey(d)); return u ? u.down + u.up : null; };
@@ -244,10 +247,11 @@ export default function Devices() {
                             ) : <span className="muted">—</span>}
                           </td>
                           <td className="actions" onClick={(e) => e.stopPropagation()}>
-                            {d.blacklisted ? null : d.paused ? (
+                            {d.blacklisted ? null : d.paused ? (<>
+                              <PauseLeft timer={timers.get(deviceTimerKey(d))} className="dv-pause-left" />
                               <Button size="sm" variant="primary" icon={Play} loading={busy === `pause:${d.mac}`}
                                 onClick={() => run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: false }), `${deviceName(d)} resumed.`, () => eero.updateDevice(nid!, d, { paused: true }))}>Resume</Button>
-                            ) : (
+                            </>) : (
                               <Button size="sm" variant="ghost" icon={Pause} className="dv-pause" loading={busy === `pause:${d.mac}`} title={`Pause internet for ${deviceName(d)}`} aria-label={`Pause internet for ${deviceName(d)}`}
                                 onClick={() => run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: true }), `${deviceName(d)} paused.`, () => eero.updateDevice(nid!, d, { paused: false }))} />
                             )}
@@ -339,6 +343,10 @@ export function useDeviceMenu() {
         label: d.paused ? 'Resume internet' : 'Pause internet', icon: d.paused ? Play : Pause,
         onSelect: () => { const was = !!d.paused; run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: !was }), `${name} ${was ? 'resumed' : 'paused'}.`, () => eero.updateDevice(nid!, d, { paused: was })); },
       } as MenuItem] : []),
+      ...(pausable && !d.paused ? PAUSE_CHOICES.map((c) => ({
+        label: c.label, icon: Timer,
+        onSelect: () => timedPause(run, `pause:${d.mac}`, deviceTarget(nid!, d, name), c.id, () => eero.updateDevice(nid!, d, { paused: true }), () => eero.updateDevice(nid!, d, { paused: false })),
+      } as MenuItem)) : []),
       ...(!d.connected && d.mac ? [{ label: 'Wake up', icon: Power, onSelect: () => wake(d), hint: 'Wake-on-LAN' } as MenuItem] : []),
       { label: 'Copy IP address', icon: ClipboardCopy, disabled: !d.ip, onSelect: () => copy('IP address', d.ip) },
       { label: 'Copy MAC address', icon: ClipboardCopy, disabled: !d.mac, onSelect: () => copy('MAC address', d.mac) },
@@ -354,6 +362,7 @@ export function useDeviceMenu() {
 }
 
 function DeviceDrawer({ device: d, onClose }: { device: any; onClose(): void }) {
+  const timers = usePauseTimers();
   const { nid, go, prefs, updatePrefs } = useApp();
   const watching = !!d && prefs.watched.some((w) => w.mac === d.mac);
   const { byMac } = useUsage24h();
@@ -394,6 +403,11 @@ function DeviceDrawer({ device: d, onClose }: { device: any; onClose(): void }) 
               onClick={() => { const was = !!d.paused; run('pause', () => eero.updateDevice(nid!, d, { paused: !was }), was ? 'Internet resumed.' : 'Internet paused.', () => eero.updateDevice(nid!, d, { paused: was })); }}>
               {d.paused ? 'Resume internet' : 'Pause internet'}
             </Button>
+            {!d.paused && !d.blacklisted && (
+              <PauseForSelect label={`Pause ${deviceName(d)} for a while`} disabled={busy === 'pause'}
+                onPick={(c) => timedPause(run, 'pause', deviceTarget(nid!, d, deviceName(d)), c, () => eero.updateDevice(nid!, d, { paused: true }), () => eero.updateDevice(nid!, d, { paused: false }))} />
+            )}
+            {d.paused && <PauseLeft timer={timers.get(deviceTimerKey(d))} />}
             <Button icon={Ban} variant="danger" loading={busy === 'block'} onClick={async () => {
               if (d.blacklisted) return run('block', () => eero.unblockDevice(nid!, d), 'Device unblocked.', () => eero.blockDevice(nid!, d));
               if (await guard({ title: `Block ${deviceName(d)}?`, body: 'This device will be kicked off and can’t rejoin your network until you unblock it.', confirmLabel: 'Block device', danger: true }))

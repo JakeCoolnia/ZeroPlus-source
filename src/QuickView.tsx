@@ -5,6 +5,8 @@ import { applyTheme } from './lib/theme';
 import { deviceName, isOnline, speedValue, timeAgo } from './lib/format';
 import { Toggle, cx } from './components/ui';
 import { BrandMark } from './components/BrandMark';
+import { pauseTimers, profileTarget, profileTimerKey, remainingLabel, untilFor, usePauseTimers } from './lib/pauseTimers';
+import { PauseForSelect } from './components/PauseFor';
 
 /**
  * The tray quick view: a small pop-up by the tray icon (see main.cjs toggleQuickView) with the
@@ -53,6 +55,7 @@ export default function QuickView() {
   const [nid, setNid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const timers = usePauseTimers();
   const [speedRunning, setSpeedRunning] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const loadSeq = useRef(0);
@@ -118,15 +121,24 @@ export default function QuickView() {
 
   const openMain = (page?: string) => bridge?.quick?.openMain(page);
 
-  const setPaused = async (p: any, paused: boolean) => {
+  /** Pause a profile for a while: pause it now, and Zero+ resumes it when the time is up. */
+  const pauseFor = async (p: any, choiceId: string) => {
     if (!nid) return;
+    if (!(await setPaused(p, true))) return;
+    await pauseTimers.set(profileTarget(nid, p), untilFor(choiceId)).catch((e) => setError(e?.message || 'Couldn’t start the timer.'));
+  };
+
+  const setPaused = async (p: any, paused: boolean): Promise<boolean> => {
+    if (!nid) return false;
     setBusy(p.url);
     setData((d) => d && { ...d, profiles: d.profiles.map((x) => (x.url === p.url ? { ...x, paused } : x)) });
     try {
       await eero.updateProfile(nid, p, { paused });
+      return true;
     } catch (e: any) {
       setError(e?.message || 'That didn’t work.');
       setData((d) => d && { ...d, profiles: d.profiles.map((x) => (x.url === p.url ? { ...x, paused: !paused } : x)) });
+      return false;
     } finally {
       setBusy(null);
     }
@@ -223,7 +235,8 @@ export default function QuickView() {
               {!data.profiles.length ? <p className="quick-muted">No profiles yet. Make one in Zero+ to pause a group of devices.</p> : data.profiles.map((p) => (
                 <div key={p.url} className="quick-row">
                   <span className="quick-row-name">{p.name}</span>
-                  <small>{p.paused ? 'Paused' : 'Online'}</small>
+                  <small>{p.paused ? (timers.get(profileTimerKey(p)) ? remainingLabel(timers.get(profileTimerKey(p))!.until) : 'Paused') : 'Online'}</small>
+                  {!p.paused && <PauseForSelect className="compact" label={`Pause ${p.name} for a while`} disabled={busy === p.url} onPick={(c) => pauseFor(p, c)} />}
                   <Toggle checked={!p.paused} label={`${p.name} internet`} disabled={busy === p.url} onChange={(on) => setPaused(p, !on)} />
                 </div>
               ))}

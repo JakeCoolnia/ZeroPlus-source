@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('meshdeck', {
     clearLocalData: () => invoke('app:clearLocalData'),
     speedLog: () => invoke('app:speedLog'),
     timeline: () => invoke('app:timeline'),
+    weeklySummary: () => invoke('app:weeklySummary'),
     notes: () => invoke('app:notes'),
     setNote: (mac, text) => invoke('app:setNote', mac, text),
     logError: (entry) => invoke('app:logError', entry),
@@ -53,6 +54,16 @@ contextBridge.exposeInMainWorld('meshdeck', {
       const handler = (_e, page) => cb(page);
       ipcRenderer.on('app:navigate', handler);
       return () => ipcRenderer.removeListener('app:navigate', handler);
+    },
+  },
+  pause: {
+    list: () => invoke('pause:list'),
+    set: (timer) => invoke('pause:set', timer),
+    cancel: (key) => invoke('pause:cancel', key),
+    onChange: (cb) => {
+      const handler = (_e, list) => cb(list);
+      ipcRenderer.on('pause:changed', handler);
+      return () => ipcRenderer.removeListener('pause:changed', handler);
     },
   },
   quick: {

@@ -58,6 +58,7 @@ export interface Bridge {
     speedLog?(): Promise<BridgeResult<SpeedLogEntry[]>>;
     /** When each device was online over the last 30 days, recorded by the background monitor. */
     timeline?(): Promise<BridgeResult<Timeline>>;
+    weeklySummary?(): Promise<BridgeResult<WeeklySummary>>;
     /** Your own notes on devices, keyed by MAC without separators. */
     notes?(): Promise<BridgeResult<Record<string, string>>>;
     setNote?(mac: string, text: string): Promise<BridgeResult<Record<string, string>>>;
@@ -69,6 +70,12 @@ export interface Bridge {
     importLocal?(data: LocalBackup): Promise<BridgeResult<{ notes: number; outages: number; speeds: number }>>;
     /** Delete everything Zero+ recorded on this PC (not settings or the sign-in). */
     clearLocalData?(): Promise<BridgeResult<boolean>>;
+  };
+  pause?: {
+    list(): Promise<BridgeResult<PauseTimer[]>>;
+    set(timer: Omit<PauseTimer, 'setAt'>): Promise<BridgeResult<PauseTimer>>;
+    cancel(key: string): Promise<BridgeResult<boolean>>;
+    onChange(cb: (list: PauseTimer[]) => void): () => void;
   };
   quick?: {
     openMain(page?: string): Promise<BridgeResult<boolean>>;
@@ -103,6 +110,8 @@ export interface Prefs {
   planDown: number; planUp: number; planName: string;
   keepInTray: boolean; startAtLogin: boolean;
   alertsEnabled: boolean; alertInternet: boolean; alertEeroOffline: boolean; alertNewDevice: boolean; alertPresence: boolean; alertDataCap: boolean;
+  /** A speed test under `slowSpeedPct`% of the plan's download speed; an eeroOS update ready; the Monday summary. */
+  alertSlowSpeed: boolean; slowSpeedPct: number; alertEeroUpdate: boolean; weeklySummary: boolean;
   /** Devices to announce arriving home / leaving. */
   watched: { mac: string; name: string }[];
   /** Monthly data allowance in GB (0 = off) and the day the billing month starts. */
@@ -130,6 +139,15 @@ export interface SpeedLogEntry { at: string; down: number | null; up: number | n
 export interface TimelineDevice { name?: string; first: number; last: number | null; spans: [number, number | null][] }
 export interface Timeline { devices: Record<string, TimelineDevice> }
 export interface LocalCheck { connected: boolean; localIp: string | null; gatewayIp: string | null; gatewayUp: boolean; internet: boolean; at: string }
+/** The last 7 days from what Zero+ recorded on this PC (electron/summary.cjs). */
+export interface WeeklySummary {
+  from: string; to: string; days: number; enoughData: boolean;
+  outages: { count: number; downtimeMs: number; longestMs: number };
+  speed: { tests: number; avgDown: number | null; avgUp: number | null; pctOfPlan: number | null; belowHalf: number };
+  newDevices: { mac: string; name: string; at: number }[]; newDeviceCount: number;
+  eeros: { id: string; location: string; count: number; offlineMs: number }[];
+}
+
 export interface LocalBackup { notes?: Record<string, string>; outages?: Outage[]; speedLog?: SpeedLogEntry[] }
 export interface ErrorLogEntry { at: string; where?: string; message?: string; stack?: string }
 /** A MAC address as the key Zero+ uses for notes and the timeline (no separators, lower case). */
@@ -171,6 +189,17 @@ const setCloud = (down: boolean) => {
   window.dispatchEvent(new CustomEvent('zeroplus:cloud', { detail: down ? 'down' : 'up' }));
 };
 export const isCloudDown = () => cloudDown;
+
+/** A timed pause: resume `paths` (PUT { paused: false }) at `until`. See lib/pauseTimers.ts. */
+export interface PauseTimer { kind: 'device' | 'profile'; key: string; name: string; paths: string[]; until: number; setAt: number }
+
+/**
+ * Called after any successful pause or resume, so a timed pause for that device or profile ends
+ * (resumed early, or paused indefinitely instead). lib/pauseTimers.ts registers it.
+ */
+let pauseHook: ((key: string) => void) | null = null;
+export const setPauseHook = (fn: (key: string) => void) => { pauseHook = fn; };
+const pausedChanged = (key: string, patch: Record<string, unknown>) => { if ('paused' in patch) pauseHook?.(key); };
 
 export function request<T = any>(method: string, path: string, body?: unknown, opts?: { form?: boolean }): Promise<T> {
   if (mode === 'demo' || !bridge) return demoRequest(method, path, body) as Promise<T>;
@@ -405,7 +434,7 @@ export const eero = {
   updateDevice: (nid: string, d: any, patch: Record<string, unknown>) => firstThatWorks([
     () => request('PUT', `/2.3/networks/${nid}/devices/${deviceKey(d)}`, patch),
     ...(deviceUrl(d) ? [() => request('PUT', deviceUrl(d)!, patch)] : []),
-  ]),
+  ]).then((r) => { pausedChanged(`device:${String(d?.mac ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase()}`, patch); return r; }),
   /**
    * Move a device into a profile, or out of its profile ("No profile").
    * Verified live: moving in works with PUT device { profile: { url } }. Moving out must
@@ -461,7 +490,7 @@ export const eero = {
   createProfile: (nid: string, name: string, deviceUrls: string[]) =>
     request('POST', `${N(nid)}/profiles`, { name, paused: false, devices: deviceUrls.map((url) => ({ url })) }),
   updateProfile: (nid: string, p: any, patch: Record<string, unknown>) =>
-    request('PUT', p.url || `${N(nid)}/profiles/${idFromUrl(p.url)}`, patch),
+    request('PUT', p.url || `${N(nid)}/profiles/${idFromUrl(p.url)}`, patch).then((r) => { pausedChanged(`profile:${idFromUrl(p.url)}`, patch); return r; }),
   deleteProfile: (nid: string, p: any) => request('DELETE', p.url || `${N(nid)}/profiles/${idFromUrl(p.url)}`),
   setProfileFilter: (nid: string, p: any, key: string, value: boolean) =>
     request('POST', `${N(nid)}/dns_policies/profiles/${idFromUrl(p.url)}`, { [key]: value }),
@@ -575,6 +604,11 @@ const WEB_INFO: AppInfo = {
 };
 
 export const appApi = {
+  /** The weekly summary (demo mode: a made-up one). */
+  weeklySummary: async (): Promise<WeeklySummary | null> => {
+    if (getMode() === 'demo' || !bridge?.app.weeklySummary) return (await import('./demo')).demoWeeklySummary();
+    return unwrap(bridge.app.weeklySummary());
+  },
   info: () => (bridge ? unwrap(bridge.app.info()) : Promise.resolve(WEB_INFO)),
   getPrefs: () => (bridge ? unwrap(bridge.app.getPrefs()) : Promise.resolve(null)),
   setPrefs: (patch: Partial<Prefs>) => (bridge ? unwrap(bridge.app.setPrefs(patch)) : Promise.resolve(null)),
