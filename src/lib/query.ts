@@ -124,6 +124,7 @@ export function useQuery<T = any>(key: string | null, fn: () => Promise<T>) {
 export function invalidate(prefix: string) {
   const jobs: Promise<any>[] = [];
   const under = prefix.endsWith(':') ? prefix : `${prefix}:`;
+  // oxlint-disable-next-line unicorn/no-useless-spread -- copy: the loop deletes from the cache as it goes
   for (const key of [...cache.keys()]) {
     if (key !== prefix && !key.startsWith(under)) continue;
     if (subs.get(key)?.size) jobs.push(load(key) ?? Promise.resolve());

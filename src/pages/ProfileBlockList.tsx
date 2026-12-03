@@ -173,7 +173,7 @@ export default function ProfileBlockList({ profile, profiles, onClose, initialLi
               <div className="pick-list" style={{ maxHeight: 320 }}>
                 {filtered.slice(0, 1000).map((d) => (
                   <label key={d} className="pick-item">
-                    <input type="checkbox" disabled={busy} checked={selected.has(d)} onChange={() => setSelected((s) => { const n = new Set(s); n.has(d) ? n.delete(d) : n.add(d); return n; })} />
+                    <input type="checkbox" disabled={busy} checked={selected.has(d)} onChange={() => setSelected((s) => { const n = new Set(s); if (n.has(d)) n.delete(d); else n.add(d); return n; })} />
                     <span className="mono" style={{ fontSize: 12.5 }}>{d}</span>
                     {domainsOf(profile, other).includes(d) && <Badge tone="warn">also {other}</Badge>}
                   </label>
@@ -218,7 +218,7 @@ export default function ProfileBlockList({ profile, profiles, onClose, initialLi
               <div className="row" style={{ flexWrap: 'wrap' }}>
                 {profiles.map((p) => (
                   <Button key={p.url} size="sm" variant={targets.has(p.url) ? 'primary' : 'secondary'} disabled={busy}
-                    onClick={() => setTargets((s) => { const n = new Set(s); n.has(p.url) ? n.delete(p.url) : n.add(p.url); return n; })}>{p.name}</Button>
+                    onClick={() => setTargets((s) => { const n = new Set(s); if (n.has(p.url)) n.delete(p.url); else n.add(p.url); return n; })}>{p.name}</Button>
                 ))}
               </div>
             </div>

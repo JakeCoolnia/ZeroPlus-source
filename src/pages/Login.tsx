@@ -40,7 +40,7 @@ const OTHER = { id: 'other', name: 'Other (type + and the country code)', cc: ''
 const REGION = (() => {
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
-    if (/^Australia\//.test(tz)) return 'AU';
+    if (tz.startsWith('Australia/')) return 'AU';
     if (/^Pacific\/(Auckland|Chatham)$/.test(tz)) return 'NZ';
     if (/^Europe\/(London|Belfast)$/.test(tz)) return 'GB';
     if (tz === 'Europe/Dublin') return 'IE';

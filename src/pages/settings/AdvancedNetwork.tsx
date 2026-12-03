@@ -248,10 +248,14 @@ export default function AdvancedNetwork() {
               onChange={(v) => run('tsync', () => eero.setThreadCredentialSync(nid!, v, typeof thread.enabled === 'boolean' ? thread.enabled : undefined), `Credential sharing ${v ? 'on' : 'off'}.`)} />
           </Setting>
           <KV items={[
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Network name', <span className="mono">{thread.name ?? '—'}</span>],
             ['Channel', thread.channel ?? '—'],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['PAN ID', <span className="mono">{thread.pan_id ?? '—'}</span>],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Extended PAN ID', <span className="mono">{thread.xpan_id ?? '—'}</span>],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Border agent', <span className="mono">{thread.border_agent?.ip ? `${thread.border_agent.ip}:${thread.border_agent.port ?? ''}` : '—'}</span>],
           ]} />
           <div className="row mt-16" style={{ flexWrap: 'wrap' }}>
@@ -292,6 +296,7 @@ export default function AdvancedNetwork() {
         <Card title="Home network" icon={Home}>
           <KV items={[
             ['Router mode', routerMode(net)],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Gateway eero', <span className="mono">{net.gateway_ip ?? '—'}</span>],
             ['eeros', `${net.online_eeros_count ?? '—'} online${net.offline_eeros_count ? ` · ${net.offline_eeros_count} offline` : ''}${net.pending_eeros_count ? ` · ${net.pending_eeros_count} pending` : ''}`],
             ['Last restart', net.last_reboot ? timeAgo(net.last_reboot) : '—'],
@@ -302,8 +307,11 @@ export default function AdvancedNetwork() {
         <Card title="Internet (WAN)" icon={SlidersHorizontal}>
           <KV items={[
             ['Connection type', wanType(net)],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Public IP', <span className="mono">{net.ip_settings?.public_ip ?? net.wan_ip}</span>],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Provider gateway', <span className="mono">{net.lease?.static?.router ?? net.lease?.dhcp?.router ?? '—'}</span>],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Subnet mask', <span className="mono">{net.lease?.static?.mask ?? net.lease?.dhcp?.mask ?? '—'}</span>],
             ['IPv6 prefix', prefix ? <span className="mono">{prefix}</span> : '—'],
             ['VLAN', net.vlan ?? 'Off'],

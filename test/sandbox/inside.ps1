@@ -1,0 +1,76 @@
+# Runs INSIDE Windows Sandbox (a throwaway Windows that has never seen Zero+).
+# Tests: fresh install, first start, upgrade from the previous release (keeping settings), and a
+# clean uninstall. Results go to C:\results\results.json (a folder shared with your PC).
+$ErrorActionPreference = 'Continue'
+$in = 'C:\zeroplus-test'
+$out = 'C:\results'
+$log = Join-Path $out 'log.txt'
+function Say($m) { "$((Get-Date).ToString('HH:mm:ss')) $m" | Tee-Object -FilePath $log -Append | Out-Null }
+$results = [ordered]@{}
+function Check($name, $ok, $detail) { $results[$name] = [ordered]@{ ok = [bool]$ok; detail = "$detail" }; Say "$(if ($ok) { 'PASS' } else { 'FAIL' })  $name  $detail" }
+
+$cfg = Get-Content (Join-Path $in 'versions.json') -Raw | ConvertFrom-Json
+$exe = "$env:LOCALAPPDATA\Programs\ZeroPlus\ZeroPlus.exe"
+$data = "$env:APPDATA\Zero+"
+$lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Zero+.lnk"
+$uninstallKey = { Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'Zero+' }
+function Install($file) { $p = Start-Process (Join-Path $in $file) -ArgumentList '/S' -PassThru; $p.WaitForExit(300000) | Out-Null; return $p.ExitCode }
+function StartApp { Start-Process $exe; $t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt 45) { $w = Get-Process ZeroPlus -ErrorAction SilentlyContinue | Where-Object MainWindowTitle; if ($w) { return $w }; Start-Sleep 1 }; return $null }
+function StopApp { Get-Process ZeroPlus -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3 }
+function Shot($name) {
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+  $bmp.Save((Join-Path $out "$name.png")); $g.Dispose(); $bmp.Dispose()
+}
+
+Say "Sandbox: Windows $([Environment]::OSVersion.Version), testing new $($cfg.new) and previous $($cfg.previous)"
+Check 'Clean machine: no Zero+ yet' (-not (Test-Path $exe) -and -not (Test-Path $data)) ''
+
+# 1. Fresh install of the new version.
+$code = Install $cfg.newFile
+$v = if (Test-Path $exe) { (Get-Item $exe).VersionInfo.ProductVersion } else { 'missing' }
+Check 'Fresh install: installer finishes silently' ($code -eq 0) "exit code $code"
+Check 'Fresh install: the right version is installed' ($v -like "$($cfg.new)*") "installed $v"
+Check 'Fresh install: Start menu shortcut points at Zero+' ((Test-Path $lnk) -and ((New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath -eq $exe)) ''
+Check 'Fresh install: listed in Installed apps' ((& $uninstallKey).DisplayVersion -eq $cfg.new) "$((& $uninstallKey).DisplayVersion)"
+$w = StartApp
+Start-Sleep 5; Shot 'fresh-first-start'
+Check 'First start: the window opens' ($null -ne $w) "$($w.MainWindowTitle)"
+Check 'First start: data folder created' (Test-Path $data) ''
+$errs = if (Test-Path "$data\errors.log") { (Get-Content "$data\errors.log").Count } else { 0 }
+Check 'First start: no errors logged' ($errs -eq 0) "$errs entries"
+StopApp
+
+# 2. Clean uninstall (settings are kept on purpose, like most Windows apps).
+$un = Get-ChildItem "$env:LOCALAPPDATA\Programs\ZeroPlus" -Filter 'Uninstall*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($un) { $p = Start-Process $un.FullName -ArgumentList '/S' -PassThru; $p.WaitForExit(120000) | Out-Null }
+$t = Get-Date; while ((Test-Path $exe) -and ((Get-Date) - $t).TotalSeconds -lt 60) { Start-Sleep 2 }
+Check 'Uninstall: program removed' (-not (Test-Path $exe)) ''
+Check 'Uninstall: Start menu shortcut removed' (-not (Test-Path $lnk)) ''
+Check 'Uninstall: removed from Installed apps' ($null -eq (& $uninstallKey)) ''
+Check 'Uninstall: settings folder kept for a reinstall' (Test-Path $data) ''
+Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue
+
+# 3. Upgrade: previous release first, with some settings, then the new version over it
+#    (this is exactly what the in-app updater runs: the new installer, silently).
+$code = Install $cfg.previousFile
+$w = StartApp; Start-Sleep 4; StopApp
+$prefsFile = "$data\prefs.json"
+if (Test-Path $prefsFile) { $pr = Get-Content $prefsFile -Raw | ConvertFrom-Json; $pr | Add-Member -NotePropertyName theme -NotePropertyValue 'light' -Force; $pr | Add-Member -NotePropertyName planDown -NotePropertyValue 777 -Force; $pr | ConvertTo-Json -Depth 5 | Set-Content $prefsFile -Encoding utf8 }
+Check "Upgrade: previous version $($cfg.previous) installed first" ((Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion -like "$($cfg.previous)*") ''
+$code = Install $cfg.newFile
+$v = (Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+Check 'Upgrade: installs over the old version' ($code -eq 0 -and $v -like "$($cfg.new)*") "exit $code, now $v"
+$pr = Get-Content $prefsFile -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+Check 'Upgrade: your settings are kept' ($pr.theme -eq 'light' -and $pr.planDown -eq 777) "theme $($pr.theme), plan $($pr.planDown)"
+Check 'Upgrade: only one Zero+ in Installed apps' (@(& $uninstallKey).Count -eq 1) "$(@(& $uninstallKey).Count)"
+$w = StartApp; Start-Sleep 5; Shot 'after-upgrade'
+Check 'Upgrade: the new version starts' ($null -ne $w) ''
+$errs = if (Test-Path "$data\errors.log") { (Get-Content "$data\errors.log").Count } else { 0 }
+Check 'Upgrade: no errors logged' ($errs -eq 0) "$errs entries"
+StopApp
+
+$results | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $out 'results.json') -Encoding utf8
+Say 'DONE'

@@ -327,6 +327,7 @@ export default function NetworkMap() {
                 ['Connected to', sel.source?.location ?? '—'],
                 ['Connection', sel.wireless === false ? <span className="row"><Cable size={13} />Wired</span> : band(sel) ?? 'Wi‑Fi'],
                 ['Signal', sel.wireless === false ? '—' : <span className="row" style={{ justifyContent: 'flex-end' }}><SignalBars bars={signalBars(sel)} />{signalDbm(sel) != null ? `${signalDbm(sel)} dBm · ${QUALITY[signalBars(sel)]}` : '—'}</span>],
+                // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
                 ['IP address', <span className="mono">{sel.ip ?? '—'}</span>],
                 ['Data (24h)', (() => { const u = byMac.get(String(sel.mac).toLowerCase()); return u ? fmtBytes(u.down + u.up) : '—'; })()],
                 ['Profile', sel.profile?.name ?? 'None'],
@@ -344,7 +345,9 @@ export default function NetworkMap() {
                 ['Status', isOnline(selEero.status) ? <Badge tone="good">Online</Badge> : <Badge tone="bad">Offline</Badge>],
                 ['Backhaul', selEero.gateway ? 'Gateway (wired)' : selEero.wired ? 'Wired' : `Wireless · ${QUALITY[Math.round(((selEero.mesh_quality_bars ?? 0) / 5) * 4)]}`],
                 ['Devices', (devices ?? []).filter((d) => d.connected && d.source?.url === selEero.url).length],
+                // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
                 ['IP address', <span className="mono">{selEero.ip_address ?? '—'}</span>],
+                // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
                 ['Firmware', <span className="mono">{selEero.os_version ?? '—'}</span>],
               ]} />
               <p className="muted" style={{ fontSize: 12.5, marginTop: 12 }}>Devices on other eeros are dimmed. Click an empty spot on the map to clear.</p>

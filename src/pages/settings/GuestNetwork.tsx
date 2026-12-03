@@ -19,6 +19,7 @@ export default function GuestNetwork() {
   const g = net?.guest_network;
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- reset the form only when the saved values change, not on every refresh
   useEffect(() => { if (g) { setName(g.name ?? ''); setPassword(g.password ?? ''); } }, [g?.name, g?.password]);
   const guests = (devices ?? []).filter((d) => d.is_guest && d.connected);
   const open = g && !g.password;

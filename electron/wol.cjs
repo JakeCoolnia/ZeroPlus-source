@@ -39,7 +39,7 @@ function wakeOnLan(mac) {
   return new Promise((resolve, reject) => {
     const sock = dgram.createSocket('udp4');
     let sent = 0, pending = targets.length * 2;
-    const done = () => { if (--pending === 0) { sock.close(); sent ? resolve({ sent }) : reject(new Error('Couldn’t send the wake-up signal on this network.')); } };
+    const done = () => { if (--pending === 0) { sock.close(); if (sent) resolve({ sent }); else reject(new Error('Couldn’t send the wake-up signal on this network.')); } };
     sock.on('error', (e) => { try { sock.close(); } catch { /* closed */ } reject(e); });
     sock.bind(() => {
       try {

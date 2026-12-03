@@ -125,14 +125,22 @@ export default function Application() {
 
         <Card title="Version info" icon={Cpu}>
           <KV items={[
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Zero+', <span className="mono">{info?.version ?? '—'}</span>],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Electron', <span className="mono">{info?.electron ?? '—'}</span>],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Chromium', <span className="mono">{info?.chrome ?? '—'}</span>],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Node.js', <span className="mono">{info?.node ?? '—'}</span>],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['V8', <span className="mono">{info?.v8 ?? '—'}</span>],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['OS', <span className="mono">{info ? `${info.platform} ${info.osRelease} (${info.arch})` : '—'}</span>],
             ['Locale', info?.locale],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Licence', <button className="linklike" onClick={() => appApi.openExternal('https://www.gnu.org/licenses/gpl-3.0.html')}>GNU GPL v3.0 or later</button>],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Project', <button className="linklike" onClick={() => appApi.openExternal('https://github.com/JakeCoolnia/ZeroPlus')}>github.com/JakeCoolnia/ZeroPlus</button>],
           ]} />
           <p className="muted" style={{ fontSize: 12, margin: '12px 0 0', lineHeight: 1.5 }}>

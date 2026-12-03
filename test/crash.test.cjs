@@ -88,7 +88,7 @@ test('a crashed page is logged and reloaded, but not in a loop', async () => {
   for (let i = 0; i < 5; i++) f.app.emit('render-process-gone', {}, wc, { reason: 'crashed', exitCode: 1 });
   await new Promise((r) => setTimeout(r, 700));
   assert.equal(reloads, 3, 'reloads three times, then stops');
-  assert.ok(f.logs.some((l) => l.page === 'index.html#devices' && /^Page crashed/.test(l.message)));
+  assert.ok(f.logs.some((l) => l.page === 'index.html#devices' && l.message.startsWith('Page crashed')));
   assert.ok(f.logs.some((l) => /kept crashing/.test(l.message)));
 });
 

@@ -453,7 +453,9 @@ function DeviceDrawer({ device: d, onClose }: { device: any; onClose(): void }) 
           <h4 className="dv-section">Details</h4>
           <KV items={[
             ['IP address', d.ip ? <span className="row" style={{ justifyContent: 'flex-end' }}><span className="mono">{d.ip}</span><CopyButton text={d.ip} /></span> : '—'],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['MAC address', <span className="row" style={{ justifyContent: 'flex-end' }}><span className="mono">{d.mac}</span><CopyButton text={d.mac} /></span>],
+            // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
             ['Hostname', <span className="mono">{d.hostname ?? '—'}</span>],
             ['Connection', d.wireless === false ? <span className="row"><Cable size={13} />Wired</span> : <span className="row"><Wifi size={13} />{band(d) ?? 'Wi‑Fi'}</span>],
             ['Link rate', d.connectivity?.rx_bitrate ?? '—'],

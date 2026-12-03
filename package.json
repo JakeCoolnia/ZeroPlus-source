@@ -20,7 +20,14 @@
     "dist": "npm run build && electron-builder --win",
     "release": "npm run build && electron-builder --win --publish always",
     "test": "node --test test/*.test.cjs",
-    "test:e2e": "npm run build && node test/e2e/run.mjs"
+    "test:e2e": "npm run build && node test/e2e/run.mjs",
+    "test:mock": "npm run build && node --no-warnings test/e2e/run-mock.mjs",
+    "lint": "oxlint src electron test build",
+    "audit:app": "npm audit --omit=dev --audit-level=low",
+    "test:visual": "node test/visual/visual.mjs",
+    "test:budgets": "node test/budgets.mjs --packaged",
+    "test:soak": "node --no-warnings test/soak/soak.mjs --hours 8",
+    "test:sandbox": "powershell -ExecutionPolicy Bypass -File test/sandbox/run-sandbox.ps1"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
@@ -35,6 +42,9 @@
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
     "lucide-react": "^1.82.0",
+    "oxlint": "^1.96.0",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

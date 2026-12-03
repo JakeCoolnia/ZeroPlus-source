@@ -1,0 +1,13 @@
+{
+  "mainBundleKB": 300,
+  "appBundleKB": 150,
+  "quickViewBundleKB": 16,
+  "totalJsKB": 850,
+  "cssKB": 90,
+  "installerMB": 120,
+  "startupToSignInMs": 3000,
+  "demoOverviewMs": 1500,
+  "memoryWindowOpenMB": 290,
+  "memoryInTrayMB": 210,
+  "idleCpuPercent": 1
+}

@@ -178,6 +178,24 @@ function seed() {
 let S = seed();
 export const resetDemo = () => { S = seed(); };
 
+/** Tests (fake eero server) only: change the demo network directly, e.g. take an eero offline. */
+export function demoMutate(fn: (state: any) => void) { fn(S); }
+/** Tests only: grow the network to `total` devices (copies of the existing ones, new MACs and names). */
+export function demoScale(total: number) {
+  const base = S.devices.slice(0, Math.min(S.devices.length, 20));
+  for (let i = S.devices.length; i < total; i++) {
+    const d = clone(base[i % base.length]);
+    const hex = (i + 0x1000).toString(16).padStart(6, '0');
+    d.mac = `02:00:00:${hex.slice(0, 2)}:${hex.slice(2, 4)}:${hex.slice(4, 6)}`;
+    d.url = `/2.2/networks/${NID}/devices/${d.mac.replace(/:/g, '')}`;
+    d.nickname = `Test device ${i + 1}`;
+    d.hostname = `test-${i + 1}`;
+    d.ip = `192.168.${4 + Math.floor(i / 250)}.${(i % 250) + 2}`;
+    d.connected = i % 3 !== 0;
+    S.devices.push(d);
+  }
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const clone = <T,>(x: T): T => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
 

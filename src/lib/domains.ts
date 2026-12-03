@@ -16,6 +16,7 @@ export function normalizeDomain(raw: string): string | null {
   s = s.split(/[/?#]/)[0];                                     // path, query, fragment
   s = s.replace(/:\d+$/, '');                                  // port
   s = s.replace(/^\*\./, '').replace(/\.$/, '');               // "*.x.com", trailing dot
+  // oxlint-disable-next-line no-control-regex -- deliberately matches non-ASCII characters
   try { if (/[^\x00-\x7f]/.test(s)) s = new URL(`http://${s}`).hostname; } catch { /* keep as is */ }
   return s || null;
 }

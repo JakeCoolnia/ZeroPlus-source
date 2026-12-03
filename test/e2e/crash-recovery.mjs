@@ -63,7 +63,7 @@ for (let i = 0; i < 20 && !back; i++) {
 check('A crashed page reloads by itself and works again', !!back, { id });
 if (back) {
   const pageLogs = await errorsSince(back, n2);
-  check('…and the page crash is written to the error log', pageLogs.some((l) => l.where === 'process:renderer' && /^Page crashed/.test(l.message) && /index\.html/.test(l.page ?? '')), pageLogs);
+  check('…and the page crash is written to the error log', pageLogs.some((l) => l.where === 'process:renderer' && l.message.startsWith('Page crashed') && /index\.html/.test(l.page ?? '')), pageLogs);
   page = back;
 }
 

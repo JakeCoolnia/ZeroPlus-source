@@ -276,10 +276,15 @@ export default function Eeros() {
             <h4 style={{ margin: '22px 0 10px', fontSize: 13.5 }}>Details</h4>
             <KV items={[
               ['Model', detail.model],
+              // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
               ['Model number', <span className="mono">{detail.model_number}</span>],
+              // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
               ['Serial', <span className="row" style={{ justifyContent: 'flex-end' }}><span className="mono">{detail.serial}</span><CopyButton text={detail.serial ?? ''} /></span>],
+              // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
               ['MAC address', <span className="mono">{detail.mac_address}</span>],
+              // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
               ['IP address', <span className="mono">{detail.ip_address}</span>],
+              // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
               ['Firmware', <span className="mono">{detail.os_version}</span>],
               ['Role', detail.gateway ? 'Gateway' : 'Satellite'],
               ['Backhaul', detail.backhaul ?? (detail.wired ? 'Wired' : 'Wireless')],

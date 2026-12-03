@@ -113,11 +113,14 @@ export default function Internet() {
           {!net ? <Skeleton h={160} /> : (
             <KV items={[
               ['Public IPv4', publicIp ? <span className="row" style={{ justifyContent: 'flex-end' }}><span className="mono">{publicIp}</span><CopyButton text={publicIp} /></span> : '—'],
+              // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
               ['IPv6', <span className="mono">{net.ip_settings?.ipv6 ?? (net.ipv6_upstream ? 'Enabled' : 'Off')}</span>],
+              // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
               ['Gateway eero', <span className="mono">{net.gateway_ip ?? net.lease?.dhcp?.router ?? '—'}</span>],
               ['WAN type', wanType(net)],
               ['Router mode', routerMode(net)],
               ['DNS', net.dns?.mode === 'custom' ? <span className="mono">{(net.dns?.custom?.ips ?? []).join(', ')}</span> : 'Automatic (from ISP)'],
+              // oxlint-disable-next-line react/jsx-key -- KV rows are keyed inside <KV>
               ['Internet health', <Badge tone={ispUp ? 'good' : 'bad'}>{ispUp ? 'Healthy' : 'Down'}</Badge>],
             ]} />
           )}

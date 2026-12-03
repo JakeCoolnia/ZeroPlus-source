@@ -192,7 +192,7 @@ test('the network status is always asked fresh; only the eero and device lists a
   });
   monitors.push(mon);
   await mon.tick();
-  assert.equal(seen.find((s) => /\/networks\/1$/.test(s.p)).maxAge, 0);
+  assert.equal(seen.find((s) => s.p.endsWith('/networks/1')).maxAge, 0);
   assert.ok(seen.find((s) => s.p.endsWith('/devices')).maxAge > 0);
   assert.ok(seen.find((s) => s.p.endsWith('/eeros')).maxAge > 0);
 });

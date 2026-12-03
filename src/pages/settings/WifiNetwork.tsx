@@ -34,7 +34,9 @@ export default function WifiNetwork() {
   const [nickname, setNickname] = useState('');
   const [sec24, setSec24] = useState('');
   const [sec5, setSec5] = useState('');
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- reset the form only when the saved values change, not on every refresh
   useEffect(() => { if (net) { setName(net.name ?? ''); setPassword(net.password ?? ''); setNickname(net.nickname_label ?? ''); } }, [net?.name, net?.password, net?.nickname_label]);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- reset the form only when the saved values change, not on every refresh
   useEffect(() => { if (wpa3) { setSec24(wpa3.band_2_4_ghz ?? ''); setSec5(wpa3.band_5_ghz ?? ''); } }, [wpa3?.band_2_4_ghz, wpa3?.band_5_ghz]);
 
   // Bands: radios per eero (channel/width) and devices per band.

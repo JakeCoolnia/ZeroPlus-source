@@ -92,7 +92,8 @@ function signInError(step, r, identifier) {
 }
 
 class EeroClient {
-  constructor({ getToken, setToken, userAgent, signInUserAgent }) {
+  constructor({ getToken, setToken, userAgent, signInUserAgent, baseUrl }) {
+    this.base = baseUrl || BASE;
     this.getToken = getToken;
     this.setToken = setToken;
     this.userAgent = userAgent || DEFAULT_USER_AGENT;
@@ -142,8 +143,8 @@ class EeroClient {
     const started = performance.now();
     let res;
     try {
-      res = await fetch(BASE + path, { method, headers, body: payload, signal: AbortSignal.timeout(25000) });
-    } catch (e) {
+      res = await fetch(this.base + path, { method, headers, body: payload, signal: AbortSignal.timeout(25000) });
+    } catch {
       const ms = Math.round(performance.now() - started);
       this.record({ method, path, status: 0, ms, error: 'network' });
       throw new EeroError('Could not reach the eero cloud. Check your internet connection.', 0, 'network');

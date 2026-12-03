@@ -138,8 +138,17 @@ check('Block then unblock a device', unblock?.blocked === true && unblock.after 
 
 // --- Undo on profile pause (Overview)
 const prof = await run(`${H} await nav('Overview'); await W(500);
-  const t = [...document.querySelectorAll('.page .toggle, .page [role=switch], .page button[aria-pressed]')];
-  return t.length;`);
+  const rows = () => [...document.querySelectorAll('.ov-list-row')];
+  const row = rows().find(r => /Online/.test(r.textContent) && r.querySelector('[aria-label$="internet"]'));
+  if (!row) return { found: false };
+  const name = row.querySelector('b')?.textContent;
+  row.querySelector('[aria-label$="internet"]').click(); await W(900);
+  const find = () => rows().find(r => r.querySelector('b')?.textContent === name);
+  const paused = /Paused/.test(find()?.textContent ?? '');
+  const toast = [...document.querySelectorAll('.toast')].find(t => t.textContent.includes(name + ' paused'));
+  btn(/^Undo$/, toast ?? document)?.click(); await W(1200);
+  return { found: true, name, paused, undoToast: !!toast, back: /Online/.test(find()?.textContent ?? '') };`);
+check('Overview: pausing a profile shows an Undo that turns it back on', prof?.found && prof.paused && prof.undoToast && prof.back, prof);
 
 // --- Internet: automatic speed tests
 const sp = await run(`${H} await nav('Internet'); await W(800);
@@ -188,10 +197,10 @@ const appCrash = await run(`${H} const orig = Date.prototype.toLocaleDateString;
   document.querySelector('.topbar button[title="Notifications"]')?.click(); await W(600);
   Date.prototype.toLocaleDateString = orig;
   const card = document.querySelector('.crash-card');
-  return { title: card?.querySelector('h2')?.textContent, hasReload: !!btn(/Reload Zero\+/, card ?? document) };`);
+  return { title: card?.querySelector('h2')?.textContent, hasReload: !!btn(/Reload Zero\\+/, card ?? document) };`);
 check('A crash outside a page shows “Zero+ ran into a problem” instead of a blank window', appCrash?.title === 'Zero+ ran into a problem' && appCrash.hasReload, appCrash);
 await shot('7-app-crash-screen');
-await run(`${H} btn(/Reload Zero\+/)?.click(); return 1`); await wait(2500);
+await run(`${H} btn(/Reload Zero\\+/)?.click(); return 1`); await wait(2500);
 const back = await run(`${H} btn(/demo network/i)?.click(); await W(2500); return !!document.querySelector('.sidebar .nav-item')`);
 check('“Reload Zero+” brings the app back', back === true, back);
 

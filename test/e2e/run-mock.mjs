@@ -1,0 +1,192 @@
+// Live-path tests: Zero+'s REAL eero connection (sign-in, the background monitor, timed pauses,
+// retries, session refresh) against the fake eero server, with faults injected on purpose and a
+// 500-device network. Run with `npm run test:mock` (add `--packaged` to test release/win-unpacked).
+// Uses its own temporary data folder and port 9336; your real Zero+ and sign-in are never touched.
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startMockEero, CODE } from '../mock-eero/server.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..', '..');
+const PORT = 9336;
+const packaged = process.argv.includes('--packaged');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (label, cond, info) => { results.push(`${cond ? 'PASS' : 'FAIL'}  ${label}${!cond && info !== undefined ? `  → ${JSON.stringify(info).slice(0, 600)}` : ''}`); };
+
+const mock = await startMockEero({ latencyMs: 20 });
+const data = mkdtempSync(path.join(os.tmpdir(), 'zeroplus-mock-'));
+const env = { ...process.env, ZEROPLUS_DATA_DIR: data, ZEROPLUS_EERO_API: mock.url };
+delete env.VITE_DEV_SERVER_URL;
+const exe = packaged ? path.join(root, 'release', 'win-unpacked', 'ZeroPlus.exe') : createRequire(import.meta.url)('electron');
+const app = spawn(exe, packaged ? [`--remote-debugging-port=${PORT}`] : ['.', `--remote-debugging-port=${PORT}`], { cwd: root, env, stdio: 'ignore' });
+const ctl = (what, body) => fetch(`${mock.url}/__mock/${what}`, { method: 'POST', body: JSON.stringify(body ?? {}) }).then((r) => r.json());
+const mockLog = () => fetch(`${mock.url}/__mock/log`).then((r) => r.json());
+
+async function page() {
+  for (let i = 0; i < 60; i++) {
+    try {
+      const t = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find((p) => p.type === 'page' && !p.url.includes('#quick'));
+      if (t) return t;
+    } catch { /* starting */ }
+    await wait(500);
+  }
+  throw new Error('Zero+ didn’t start');
+}
+async function connect(t) {
+  const ws = new WebSocket(t.webSocketDebuggerUrl);
+  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+  let id = 0; const pending = new Map(); const errors = [];
+  ws.addEventListener('message', (e) => {
+    const m = JSON.parse(e.data);
+    if (pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description?.slice(0, 200));
+  });
+  const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  const run = async (x) => { const r = await send('Runtime.evaluate', { expression: `(async () => { ${x} })()`, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description); return r.result?.result?.value; };
+  await send('Runtime.enable');
+  return { ws, run, send, errors };
+}
+const H = `const W = (ms) => new Promise(r => setTimeout(r, ms));
+  const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await W(100); } return null; };
+  const nav = async (l) => { [...document.querySelectorAll('.nav-item')].find(x => x.querySelector('span')?.textContent === l)?.click(); await W(900); };
+  const set = (el, v) => { Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const submit = (f) => f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  const btn = (re, root = document) => [...root.querySelectorAll('button')].find(b => re.test(b.textContent));
+  const key = (k, o = {}) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
+  const closeAll = async () => { for (let i = 0; i < 3 && document.querySelector('.drawer, .modal, .kbar'); i++) { key('Escape'); await W(250); } };
+  const errorsOnPage = () => document.querySelectorAll('.page-error, .error-card').length;`;
+
+let c;
+try {
+  c = await connect(await page());
+  await wait(1500);
+
+  // 1. Sign in with an email code: a wrong code first, then the right one.
+  const signin = await c.run(`${H}
+    await until(() => document.querySelector('input[type=email]'));
+    set(document.querySelector('input[type=email]'), 'tester@example.com');
+    submit(document.querySelector('.login-form form'));
+    const codeBox = await until(() => document.querySelector('.login-code'));
+    if (!codeBox) return { step: 'no code box', text: document.querySelector('.login-form')?.innerText.slice(0, 200) };
+    set(codeBox, '000000'); submit(codeBox.closest('form')); await W(1200);
+    const wrong = { error: document.querySelector('.login-error')?.innerText ?? null };
+    set(document.querySelector('.login-code'), '${CODE}'); submit(document.querySelector('.login-code').closest('form'));
+    const shell = await until(() => document.querySelector('.nav-item'), 10000);
+    const g = await until(() => document.querySelector('.wn-modal'), 2500); if (g) { btn(/Got it/, g)?.click(); await W(300); }
+    return { wrong, signedIn: !!shell, network: document.querySelector('.net-switch-btn, .sidebar')?.innerText?.split('\\n')[0] ?? null };`);
+  check('Sign-in: a wrong code is refused with a clear message and eero’s reference', /wasn’t accepted/.test(signin.wrong?.error ?? '') && /error\.code\.invalid/.test(signin.wrong?.error ?? ''), signin);
+  check('Sign-in: the right code signs in (real sign-in code path, cookie session)', signin.signedIn, signin);
+  check('The session is saved encrypted on disk', existsSync(path.join(data, 'session.bin')));
+
+  // 2. Every page through the real connection.
+  const pages = await c.run(`${H}
+    const items = [...document.querySelectorAll('.nav-item')]; const bad = [];
+    for (const it of items) { it.click(); await W(900); if (errorsOnPage()) bad.push(it.innerText.trim()); }
+    await nav('Overview');
+    return { count: items.length, bad };`);
+  check(`All ${pages.count} pages load over the real connection`, pages.count >= 17 && !pages.bad.length, pages);
+
+  // 3. Faults.
+  await ctl('fault', { mode: '429', count: 2 });
+  const r429 = await c.run(`${H} key('r', { ctrlKey: true }); await W(4500); return { errors: errorsOnPage(), signedIn: (await window.meshdeck.auth.status()).data.signedIn };`);
+  const after429 = (await mockLog()).filter((e) => e.status === 429).length;
+  check('“Too many requests” (429) is retried politely and the page still loads', after429 >= 1 && r429.errors === 0 && r429.signedIn, { after429, r429 });
+
+  await ctl('fault', { mode: 'expired', count: 1 });
+  const before = (await mockLog()).length;
+  const rexp = await c.run(`${H} key('r', { ctrlKey: true }); await W(3500); return { errors: errorsOnPage(), signedIn: (await window.meshdeck.auth.status()).data.signedIn, onLogin: !!document.querySelector('.login-form') };`);
+  const refreshed = (await mockLog()).slice(before).some((e) => e.path === '/2.2/login/refresh' && e.status === 200);
+  check('An expired session is refreshed quietly; you stay signed in', refreshed && rexp.signedIn && !rexp.onLogin, { refreshed, rexp });
+
+  await ctl('fault', { mode: 'garbled', count: 1 });
+  const rgar = await c.run(`${H} key('r', { ctrlKey: true }); await W(2500); key('r', { ctrlKey: true }); await W(2500); return { errors: errorsOnPage(), alive: 1 + 1 };`);
+  check('A garbled reply from eero doesn’t crash anything; the next refresh recovers', rgar.alive === 2 && rgar.errors === 0, rgar);
+
+  await ctl('fault', { mode: 'slow', count: 6, ms: 4000 });
+  const rslow = await c.run(`${H} await nav('Devices'); await nav('eeros'); await W(9000); return { errors: errorsOnPage() };`);
+  check('Slow replies (4 s) only delay pages; nothing errors', rslow.errors === 0, rslow);
+  await ctl('fault', { mode: 'none' });
+
+  await ctl('fault', { mode: 'down', count: 1000 });
+  const rdown = await c.run(`${H} await nav('Overview'); key('r', { ctrlKey: true });
+    const shown = await until(() => /Can’t reach eero/.test(document.body.innerText), 25000);
+    return { shown: !!shown, banner: document.querySelector('.offline-banner')?.innerText?.split('\\n')[0] ?? null, pageStillShowsData: !!document.querySelector('.ov-list, .stat, .card') };`);
+  check('eero unreachable: Zero+ says “Can’t reach eero” and keeps the last data on screen', rdown.shown && rdown.pageStillShowsData, rdown);
+  await ctl('fault', { mode: 'none' });
+  const rback = await c.run(`${H} key('r', { ctrlKey: true }); const back = await until(() => !/Can’t reach eero/.test(document.querySelector('.sidebar')?.innerText ?? document.body.innerText), 25000); return { back: !!back, errors: errorsOnPage() };`);
+  check('…and recovers by itself once eero answers again', rback.back && rback.errors === 0, rback);
+
+  // 4. Background monitor: an eero going offline is noticed and logged.
+  // The monitor reuses an eero list fetched in the last minute (by design), so wait that out.
+  await c.run(`await window.meshdeck.app.checkNow(); return 1`);
+  await ctl('eero', { index: 1, online: false });
+  await wait(57_000);
+  await c.run(`await window.meshdeck.app.checkNow(); return 1`);
+  const eerolog = () => { try { return JSON.parse(readFileSync(path.join(data, 'eerolog.json'), 'utf8')); } catch { return []; } };
+  const off = eerolog();
+  await ctl('eero', { index: 1, online: true });
+  await wait(57_000);
+  await c.run(`await window.meshdeck.app.checkNow(); return 1`);
+  const on = eerolog();
+  check('Background monitor: an eero going offline and back is noticed and logged', off.length === 1 && !off[0].end && on.length === 1 && !!on[0].end, { off, on });
+
+  // 5. Timed pause through the background process, end to end.
+  const tp = await c.run(`${H}
+    await closeAll(); await nav('Devices');
+    const row = await until(() => [...document.querySelectorAll('.dv-table tbody tr.clickable')].find(r => !r.textContent.includes('Resume')));
+    row.click(); await W(800);
+    const d = document.querySelector('.drawer'); const name = d.querySelector('.dv-hero h3')?.textContent;
+    const sel = d.querySelector('.pause-for select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, '30m'); sel.dispatchEvent(new Event('change', { bubbles: true })); await W(2000);
+    const t = (await window.meshdeck.pause.list()).data[0];
+    if (!t) return { name, timer: null };
+    await window.meshdeck.pause.set({ kind: t.kind, key: t.key, name: t.name, paths: t.paths, until: Date.now() + 2500 });
+    await closeAll();
+    return { name, timer: t.key };`);
+  await wait(7000);
+  const puts = (await mockLog()).filter((e) => e.method === 'PUT' && /\/devices\//.test(e.path));
+  const left = await c.run(`return (await window.meshdeck.pause.list()).data.length`);
+  check('Timed pause: paused through eero, then resumed by the background process on time', puts.some((e) => e.body?.paused === true) && puts.some((e) => e.body?.paused === false) && left === 0, { tp, puts: puts.map((e) => [e.path, e.body]), left });
+
+  // 6. A 500-device network.
+  await ctl('scale', { devices: 500 });
+  const big = await c.run(`${H}
+    await closeAll(); await nav('Overview'); key('r', { ctrlKey: true }); await W(2500);
+    const t0 = performance.now(); await nav('Devices');
+    await until(() => document.querySelectorAll('.dv-table tbody tr').length > 100, 15000);
+    const ms = Math.round(performance.now() - t0);
+    const tile = [...document.querySelectorAll('.dv-tile')].map(x => x.innerText.replace(/\\s+/g, ' '));
+    const search = document.querySelector('.dv-search input, input[type=search], .page input[placeholder*="Search"]');
+    if (search) { set(search, 'Test device 500'); await W(800); }
+    const filtered = document.querySelectorAll('.dv-table tbody tr.clickable').length;
+    if (search) { set(search, ''); await W(400); }
+    const m = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
+    for (const l of ['Overview', 'Network map', 'Signal', 'Activity', 'Devices']) await nav(l);
+    return { ms, tile, filtered, heapMB: m, errors: errorsOnPage() };`);
+  check('500 devices: the Devices page loads in under 4 s and search finds one device', big.ms < 4000 && big.filtered === 1 && big.errors === 0, big);
+
+  // 7. Sign out ends the session with eero and removes the saved sign-in.
+  const out = await c.run(`${H} await closeAll(); document.querySelector('button[title="Sign out"]')?.click(); await W(400);
+    const m = document.querySelector('.modal'); if (m) btn(/Sign out/, m)?.click();
+    return { onLogin: !!(await until(() => document.querySelector('.login-form'), 6000)) };`);
+  await wait(800);
+  const loggedOut = (await mockLog()).some((e) => e.path === '/2.2/logout');
+  check('Sign out tells eero, shows the sign-in page and deletes the saved sign-in', out.onLogin && loggedOut && !existsSync(path.join(data, 'session.bin')), { out, loggedOut });
+
+  check('No errors in the page during all of this', !c.errors.length, c.errors);
+} catch (e) {
+  check('The run finished', false, e.message);
+} finally {
+  c?.ws.close();
+  app.kill();
+  await wait(1500);
+  await mock.close();
+  try { rmSync(data, { recursive: true, force: true }); } catch { /* still in use */ }
+}
+console.log(results.join('\n'));
+console.log(`\n${results.filter((r) => r.startsWith('PASS')).length}/${results.length} passed`);
+process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);

@@ -156,6 +156,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [prefs.theme, prefs.accent, prefs.accentCustom]);
 
   // Clicking a desktop notification opens the page it's about.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- go() is stable (useCallback with no deps)
   useEffect(() => bridge?.app.onNavigate((p) => go(p)), []);
 
   const signOut = useCallback(async () => {

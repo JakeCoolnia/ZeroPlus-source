@@ -53,7 +53,7 @@ export function OutagesCard() {
 
   const exportCsv = async () => {
     const rows = [['Started', 'Ended', 'Duration (minutes)', 'Detected by', 'Note']];
-    for (const o of [...(list ?? [])]) {
+    for (const o of list ?? []) {
       const ms = (o.end ? Date.parse(o.end) : Date.now()) - Date.parse(o.start);
       rows.push([new Date(o.start).toLocaleString(), o.end ? new Date(o.end).toLocaleString() : 'Ongoing', String(Math.round(ms / 60e3)),
         o.detectedBy === 'eero' ? 'eero (reported by gateway)' : 'Zero+ (internet unreachable, gateway reachable)', o.approx ? 'End time approximate: Zero+ was not running' : '']);

@@ -272,7 +272,7 @@ export default function Backup() {
               <div className="restore-groups">
                 {groupCounts.map(([g, n]) => (
                   <label key={g} className="check" style={{ margin: 0 }}>
-                    <input type="checkbox" disabled={job?.running} checked={groups.has(g)} onChange={() => setGroups((s) => { const x = new Set(s); x.has(g) ? x.delete(g) : x.add(g); return x; })} />
+                    <input type="checkbox" disabled={job?.running} checked={groups.has(g)} onChange={() => setGroups((s) => { const x = new Set(s); if (x.has(g)) x.delete(g); else x.add(g); return x; })} />
                     {g} <Badge>{n}</Badge>
                   </label>
                 ))}

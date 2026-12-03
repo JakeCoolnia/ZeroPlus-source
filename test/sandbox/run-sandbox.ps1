@@ -1,0 +1,57 @@
+# Fresh install, upgrade and uninstall test in Windows Sandbox (a throwaway Windows that is wiped
+# when it closes). Needs Windows Sandbox switched on once: see test/sandbox/README.md.
+#
+# Usage (in the meshdeck folder):  .\test\sandbox\run-sandbox.ps1 [-New 1.4.3] [-Previous 1.4.2]
+#   -New       the version to test, from release\ZeroPlus-Setup-<New>.exe (default: package.json)
+#   -Previous  the last release, from deploy\v<Previous>\ (default: the newest deploy folder before -New)
+param([string]$New, [string]$Previous, [int]$TimeoutMinutes = 20)
+$ErrorActionPreference = 'Stop'
+$root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
+$sandboxExe = "$env:windir\System32\WindowsSandbox.exe"
+if (-not (Test-Path $sandboxExe)) { Write-Host 'Windows Sandbox is not switched on. See test\sandbox\README.md.'; exit 2 }
+
+if (-not $New) { $New = (Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version }
+$newFile = Join-Path $root "release\ZeroPlus-Setup-$New.exe"
+if (-not (Test-Path $newFile)) { Write-Host "Not found: $newFile (build the installer first)"; exit 2 }
+if (-not $Previous) {
+  $Previous = Get-ChildItem (Join-Path $root 'deploy') -Directory | Where-Object { $_.Name -match '^v\d+\.\d+\.\d+$' } |
+    ForEach-Object { [version]$_.Name.Substring(1) } | Where-Object { $_ -lt [version]$New } | Sort-Object -Descending | Select-Object -First 1 | ForEach-Object { "$_" }
+}
+$prevFile = Join-Path $root "deploy\v$Previous\ZeroPlus-Setup-$Previous.exe"
+if (-not (Test-Path $prevFile)) { Write-Host "Not found: $prevFile"; exit 2 }
+
+# A folder shared read-only with the sandbox (installers + script) and one it writes results to.
+$work = Join-Path $env:TEMP "zeroplus-sandbox"
+Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+$share = New-Item -ItemType Directory -Force (Join-Path $work 'in')
+$results = New-Item -ItemType Directory -Force (Join-Path $work 'results')
+Copy-Item $newFile, $prevFile, (Join-Path $PSScriptRoot 'inside.ps1') $share
+@{ new = $New; newFile = (Split-Path $newFile -Leaf); previous = $Previous; previousFile = (Split-Path $prevFile -Leaf) } | ConvertTo-Json | Set-Content (Join-Path $share 'versions.json')
+
+$wsb = Join-Path $work 'zeroplus-test.wsb'
+@"
+<Configuration>
+  <VGpu>Disable</VGpu>
+  <Networking>Disable</Networking>
+  <ClipboardRedirection>Disable</ClipboardRedirection>
+  <MappedFolders>
+    <MappedFolder><HostFolder>$share</HostFolder><SandboxFolder>C:\zeroplus-test</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
+    <MappedFolder><HostFolder>$results</HostFolder><SandboxFolder>C:\results</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>
+  </MappedFolders>
+  <LogonCommand><Command>powershell.exe -ExecutionPolicy Bypass -NoProfile -File C:\zeroplus-test\inside.ps1</Command></LogonCommand>
+</Configuration>
+"@ | Set-Content $wsb -Encoding utf8
+
+Write-Host "Starting Windows Sandbox: new $New, previous $Previous (no network, wiped afterwards)…"
+Start-Process $sandboxExe -ArgumentList "`"$wsb`""
+$t0 = Get-Date
+while (-not (Test-Path (Join-Path $results 'results.json')) -and ((Get-Date) - $t0).TotalMinutes -lt $TimeoutMinutes) { Start-Sleep 5 }
+Start-Sleep 2
+Get-Process WindowsSandbox*, WindowsSandboxClient*, WindowsSandboxRemoteSession* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+if (-not (Test-Path (Join-Path $results 'results.json'))) { Write-Host 'No results (timed out). Log:'; Get-Content (Join-Path $results 'log.txt') -ErrorAction SilentlyContinue; exit 1 }
+$r = Get-Content (Join-Path $results 'results.json') -Raw | ConvertFrom-Json
+$failed = 0
+foreach ($p in $r.PSObject.Properties) { $s = if ($p.Value.ok) { 'PASS' } else { $failed++; 'FAIL' }; Write-Host "$s  $($p.Name)$(if ($p.Value.detail) { "  ($($p.Value.detail))" })" }
+Write-Host "`n$($r.PSObject.Properties.Count - $failed)/$($r.PSObject.Properties.Count) passed. Screenshots: $results"
+exit [int]($failed -gt 0)

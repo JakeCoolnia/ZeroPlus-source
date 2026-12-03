@@ -136,7 +136,7 @@ function openSignInWindow({ BrowserWindow, session, parent, title, url, hosts, i
     const finish = (err, value) => {
       if (done) return;
       done = true;
-      err ? reject(err) : resolve(value);
+      if (err) reject(err); else resolve(value);
       setImmediate(() => { if (!w.isDestroyed()) w.destroy(); ses.clearStorageData().catch(() => {}); });
     };
     // The return address is stopped before it loads, whichever way Amazon sends the browser there.

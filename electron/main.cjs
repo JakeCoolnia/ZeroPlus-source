@@ -107,10 +107,26 @@ const DEV_URL = process.env.VITE_DEV_SERVER_URL;
 let win = null;
 let updaterState = { status: 'idle' };
 
+/**
+ * Tests only: ZEROPLUS_EERO_API points a test copy (one with its own ZEROPLUS_DATA_DIR) at the
+ * fake eero server in test/mock-eero. Only addresses on this PC are accepted, so the installed app,
+ * and your real sign-in, can never be sent anywhere else.
+ */
+function testApiBase() {
+  const v = process.env.ZEROPLUS_EERO_API;
+  if (!v || !process.env.ZEROPLUS_DATA_DIR) return undefined;
+  try {
+    const u = new URL(v);
+    if (!/^https?:$/.test(u.protocol) || !['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) return undefined;
+    return u.origin;
+  } catch { return undefined; }
+}
+
 const client = new EeroClient({
   getToken: () => store.getToken(),
   setToken: (token, persist) => store.setToken(token, persist),
   userAgent: `ZeroPlus/${app.getVersion()} (Windows; unofficial)`,
+  baseUrl: testApiBase(),
 });
 
 // ---------- IPC helpers ----------
