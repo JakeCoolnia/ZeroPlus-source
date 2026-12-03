@@ -17,6 +17,18 @@ export const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'changed', 'fixed'];
 
 export const RELEASES: Release[] = [
   {
+    version: '1.4.2',
+    date: '2026-12-03',
+    headline: 'Timed pause, smarter alerts and your week at a glance',
+    changes: [
+      { kind: 'new', title: 'Pause for a while', detail: 'Pause a device or profile for 30 minutes, 1 hour, 2 hours or until 7 am, from its panel, the right-click menu, Profiles, Quick search (Ctrl+K) or the tray quick view. A countdown shows how long is left, and Zero+ turns the internet back on by itself, even with its window closed.' },
+      { kind: 'new', title: 'Last 7 days', detail: 'A new card on the Overview sums up your week: internet drops, average speed against your plan, new devices, any eero that went offline and who used the most data. Optionally, a short summary arrives every Monday morning.' },
+      { kind: 'new', title: 'Slow internet alert', detail: 'Get a desktop alert when a speed test comes in well below your plan (you choose how far below). Set your plan speeds on the Internet page to use it.' },
+      { kind: 'new', title: 'eeroOS update alert', detail: 'Zero+ tells you once when a new eeroOS update is ready to install.' },
+      { kind: 'improved', title: 'Install with winget', detail: 'Zero+ can now be listed in Windows’ own app installer, winget, which skips the “Windows protected your PC” warning.' },
+    ],
+  },
+  {
     version: '1.4.1',
     date: '2026-12-02',
     headline: 'Steadier on PCs with graphics driver trouble',

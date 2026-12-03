@@ -3,7 +3,7 @@
  * hands Zero+'s background process (electron/pause-timers.cjs) the request that resumes it, so it
  * resumes on time even with the window closed. In demo mode the timers live here instead.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { bridge, deviceKey, getMode, idFromUrl, request, setPauseHook, unwrap, type PauseTimer } from './api';
 
 export type { PauseTimer };
@@ -118,8 +118,13 @@ export function usePauseTimers(): Map<string, PauseTimer> {
     let alive = true;
     pauseTimers.list().then((l) => { if (alive) setList(l); }).catch(() => {});
     const off = pauseTimers.subscribe((l) => setList([...l]));
-    const t = setInterval(() => tick((n) => n + 1), 30_000);
-    return () => { alive = false; off(); clearInterval(t); };
+    return () => { alive = false; off(); };
   }, []);
-  return new Map(list.map((t) => [t.key, t]));
+  // Countdowns tick only while something is on a timer (no needless re-renders otherwise).
+  useEffect(() => {
+    if (!list.length) return;
+    const t = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, [list.length]);
+  return useMemo(() => new Map(list.map((t) => [t.key, t])), [list]);
 }

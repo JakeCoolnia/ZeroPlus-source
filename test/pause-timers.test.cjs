@@ -106,11 +106,15 @@ test('several due at once become one notification', async () => {
 });
 
 test('a device resumed elsewhere (eero app) drops its timer; one still paused keeps it', () => {
-  const { pt, now } = setup();
+  const { pt, now, advance } = setup();
   pt.set({ kind: 'device', key: 'device:aabbcc000001', name: 'Phone', paths: DEV, until: now() + 60 * MIN });
   pt.set({ kind: 'device', key: 'device:aabbcc000002', name: 'Laptop', paths: DEV, until: now() + 60 * MIN });
   const key = (d) => `device:${d.mac.replace(/[^0-9a-f]/gi, '').toLowerCase()}`;
-  pt.observeDevices([{ mac: 'aa:bb:cc:00:00:01', paused: false }, { mac: 'aa:bb:cc:00:00:02', paused: true }], key);
+  const seen = [{ mac: 'aa:bb:cc:00:00:01', paused: false }, { mac: 'aa:bb:cc:00:00:02', paused: true }];
+  pt.observeDevices(seen, key);
+  assert.equal(pt.list().length, 2, 'a list fetched around the time of the pause is ignored for a few minutes');
+  advance(4 * 60_000);
+  pt.observeDevices(seen, key);
   assert.deepEqual(pt.list().map((t) => t.name), ['Laptop']);
   pt.stop();
 });

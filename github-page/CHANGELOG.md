@@ -2,6 +2,18 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.4.2] - 2026-12-03
+
+### Added
+- ⏱️ **Timed pause**: pause a device or profile for 30 minutes, 1 hour, 2 hours or until 7 am from the device panel, the right-click menu, Profiles, Quick search (Ctrl+K, "1 h") and the tray quick view. A countdown shows the time left. Zero+'s background process resumes it on time, with the window closed and after sleep or a restart; resuming early (in Zero+ or the eero app) or Undo ends the timer.
+- 📅 **Last 7 days** card on the Overview: internet drops and downtime, average speed against your plan, new devices, eero offline time and the top data user (eero Plus). Built from Zero+'s own records on your PC (eero offline times are now recorded too). Optional **weekly summary** notification on Monday mornings.
+- 🐢 **Slow internet alert** when a speed test comes in under 25%, 50% (default) or 70% of your plan's download speed.
+- ⬆️ **eeroOS update alert**, once per new version (checked every few hours).
+- 📦 **winget** manifests and a submission guide (`build/winget.mjs`, `winget/README.md`).
+
+### Changed
+- The 7-day usage figure is fetched once, not on every refresh.
+
 ## [1.4.1] - 2026-12-02
 
 ### Changed

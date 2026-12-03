@@ -322,10 +322,12 @@ export function useUsage24h() {
 
 /** Bytes per device over the last 7 days (eero Plus), most first. Empty when unavailable. */
 export function useUsage7d() {
-  const q = useNetQuery<DeviceUsage[]>('usage7d', (nid) => {
+  // Not under `net:`, so the every-minute refresh leaves it alone: a weekly figure is fetched once.
+  const { nid, mode } = useApp();
+  const q = useQuery<DeviceUsage[]>(nid ? `week:${nid}:${mode}:usage7d` : null, () => {
     const end = new Date();
     const start = new Date(end.getTime() - 7 * 24 * 3600e3);
-    return eero.usageBreakdown(nid, start.toISOString(), end.toISOString());
+    return eero.usageBreakdown(nid!, start.toISOString(), end.toISOString());
   });
   const top = useMemo(() => [...(q.data ?? [])].filter((r) => r.down + r.up > 0).sort((a, b) => b.down + b.up - (a.down + a.up)), [q.data]);
   return { ...q, top };

@@ -15,6 +15,8 @@ const MAX_AHEAD_MS = 7 * 24 * 3600_000; // a timed pause is at most a week
 const RETRY_MS = 60_000; // eero or the internet unreachable: try again in a minute
 const MAX_ARM_MS = 60 * 60_000; // re-check at least hourly (clock changes, long sleeps)
 const PATH_RE = /^\/2\.\d\/networks\/\d+\/(devices|profiles)\/[^/?#\s]{1,120}$/;
+// A device list fetched just before the pause can still say "not paused": ignore it for a while.
+const OBSERVE_GRACE_MS = 3 * 60_000;
 
 function clean(t, now) {
   if (!t || typeof t !== 'object') return null;
@@ -40,14 +42,19 @@ class PauseTimers {
     this.now = now;
     this.timer = null;
     this.firing = null;
+    this.cache = null; // this process is the only writer, so the file is read once
   }
 
   list() {
-    const raw = this.store.readJson(FILE, []);
-    return (Array.isArray(raw) ? raw : []).map((t) => clean(t, this.now())).filter(Boolean);
+    if (!this.cache) {
+      const raw = this.store.readJson(FILE, []);
+      this.cache = (Array.isArray(raw) ? raw : []).map((t) => clean(t, this.now())).filter(Boolean);
+    }
+    return this.cache.map((t) => ({ ...t, paths: [...t.paths] }));
   }
 
   save(list) {
+    this.cache = list.map((t) => ({ ...t, paths: [...t.paths] }));
     this.store.writeJson(FILE, list);
     try { this.onChange?.(list); } catch { /* a window closing mid-send */ }
     this.arm();
@@ -77,8 +84,10 @@ class PauseTimers {
   /** Devices eero says aren't paused any more (resumed elsewhere) drop their timers. */
   observeDevices(devices, keyOf) {
     const list = this.list();
+    if (!list.length) return;
     const running = new Set((devices ?? []).filter((d) => !d.paused).map(keyOf));
-    const next = list.filter((t) => !(t.kind === 'device' && running.has(t.key)));
+    const settled = this.now() - OBSERVE_GRACE_MS;
+    const next = list.filter((t) => !(t.kind === 'device' && running.has(t.key) && t.setAt < settled));
     if (next.length !== list.length) this.save(next);
   }
 
@@ -115,6 +124,7 @@ class PauseTimers {
     }
     if (done.size) {
       const list = this.list().filter((x) => !done.has(x.key) || x.until > now); // a newer timer set meanwhile stays
+      this.cache = list;
       this.store.writeJson(FILE, list);
       try { this.onChange?.(list); } catch { /* ignore */ }
     }

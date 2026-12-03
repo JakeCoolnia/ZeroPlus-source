@@ -119,6 +119,13 @@ export default function QuickView() {
     return () => { off?.(); window.removeEventListener('keydown', onKey); };
   }, [load]);
 
+  // A timed pause ended while the pop-up is open: show the profile as back on.
+  const timerCount = useRef(-1);
+  useEffect(() => {
+    if (timerCount.current >= 0 && timers.size < timerCount.current) load(true);
+    timerCount.current = timers.size;
+  }, [timers, load]);
+
   const openMain = (page?: string) => bridge?.quick?.openMain(page);
 
   /** Pause a profile for a while: pause it now, and Zero+ resumes it when the time is up. */
