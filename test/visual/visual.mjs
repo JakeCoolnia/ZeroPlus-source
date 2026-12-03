@@ -62,6 +62,9 @@ await send('Page.addScriptToEvaluateOnNewDocument', { source: `
       document.head.appendChild(s);
     });
   })();` });
+// One time zone everywhere (GitHub's machines run on UTC): the demo network's busy hours and the
+// chart's hour labels follow local time.
+await send('Emulation.setTimezoneOverride', { timezoneId: 'Australia/Sydney' });
 await send('Emulation.setDeviceMetricsOverride', { width: W, height: Hgt, deviceScaleFactor: 1, mobile: false });
 await run(`location.reload(); return 1`).catch(() => {});
 await wait(3000);
