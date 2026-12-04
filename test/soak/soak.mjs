@@ -108,6 +108,12 @@ const actions = [
       window.close(); return 1;`); note('timed pause of 90 s set (background resumes it)'); },
   async () => { await ctl('fault', { mode: 'expired', count: 1 }); note('session expired once (should refresh quietly)'); },
   async () => { await ctl('fault', { mode: '429', count: 3 }); note('3 × too many requests'); },
+  async () => { const p = await mainWindow(); if (!p) return; await evalIn(p, `await window.meshdeck.request('PUT', '/2.2/networks/7105263/guestnetwork', { enabled: true }, { form: true });
+      await window.meshdeck.pause.set({ kind: 'guest', key: 'guest:7105263', name: 'Guest network', paths: ['/2.2/networks/7105263/guestnetwork'], until: Date.now() + 90000 });
+      window.close(); return 1;`); note('guest Wi-Fi on with a 90 s timer (background turns it off)'); },
+  async () => { const p = await mainWindow(); if (!p) return; await evalIn(p, `${H} document.querySelector('.topbar button[title^="Notifications"]')?.click(); await W(800);
+      [...document.querySelectorAll('.drawer [role=tab]')].find(t => /From Zero/.test(t.textContent))?.click(); await W(2000);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await W(400); window.close(); return 1;`); note('opened the bell on the From Zero+ tab'); },
 ];
 
 const start = Date.now();
@@ -118,6 +124,9 @@ try {
   const s = await signIn();
   if (s !== 'ok') throw new Error(`sign-in: ${s}`);
   note('signed in');
+  // A daily data alert on one device, so the half-hourly usage check runs all night (1.4.3).
+  await evalIn(await mainWindow(), `const d = (await window.meshdeck.request('GET', '/2.2/networks/7105263/devices')).data.find(x => x.connected && x.nickname);
+    await window.meshdeck.app.setPrefs({ dataAlerts: d ? [{ mac: d.mac, name: d.nickname, gb: 2 }] : [] }); return 1;`);
   await sample(0);
   let nextSample = Date.now() + SAMPLE_MS;
   let nextAction = Date.now() + 60_000;
