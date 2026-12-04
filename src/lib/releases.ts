@@ -17,6 +17,18 @@ export const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'changed', 'fixed'];
 
 export const RELEASES: Release[] = [
   {
+    version: '1.4.3',
+    date: '2026-12-04',
+    headline: 'Guest Wi‑Fi timer, alert history and one-click bedtimes',
+    changes: [
+      { kind: 'new', title: 'Guest Wi‑Fi timer', detail: 'Turn the guest network on for 1, 2, 4 or 8 hours or until 10 am, from the Overview, Guest network settings or the tray quick view. Zero+ turns it off again by itself, even with its window closed or after a restart.' },
+      { kind: 'new', title: 'Alert history', detail: 'The bell now has a “From Zero+” tab listing every alert Zero+ has sent you, with the time, including ones held back during quiet hours. Click one to open its page.' },
+      { kind: 'new', title: 'One-click bedtime', detail: 'Add a school-night bedtime (Sun–Thu, 9 pm – 7 am) to a profile in one click, or pick weekend or every-night bedtimes in its Schedules.' },
+      { kind: 'new', title: 'Daily data alert', detail: 'Choose a device and get an alert when it uses more than a set amount of data in a day (eero Plus). Set it in the device’s panel.' },
+      { kind: 'improved', title: 'Pages update when a timer ends', detail: 'When a timed pause or guest timer ends in the background, open pages show the change straight away instead of at the next refresh.' },
+    ],
+  },
+  {
     version: '1.4.2',
     date: '2026-12-03',
     headline: 'Timed pause, smarter alerts and your week at a glance',

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Ban, CalendarClock, Pencil, Plus, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Ban, CalendarClock, Check, Moon, Pencil, Plus, ShieldCheck, Trash2, Users } from 'lucide-react';
 import ProfileBlockList, { domainsOf } from './ProfileBlockList';
 import { useAction, useApp, useDefaultProfile, useDevices, useGuard, useNetwork, useProfiles } from '../state';
 import { ScheduleFields } from './settings/AdvancedNetwork';
@@ -7,7 +7,7 @@ import { eero } from '../lib/api';
 import { profileTarget, usePauseTimers, profileTimerKey } from '../lib/pauseTimers';
 import { PauseForSelect, PauseLeft, timedPause } from '../components/PauseFor';
 import { deviceName } from '../lib/format';
-import { Badge, BetaBadge, Button, Card, Empty, ErrorState, Field, Input, Modal, PageHeader, SettingRow, Skeleton, Toggle } from '../components/ui';
+import { Badge, BetaBadge, Button, Card, Empty, ErrorState, Field, Input, Modal, PageHeader, SettingRow, Skeleton, Toggle, cx } from '../components/ui';
 import { deviceIcon } from '../components/DeviceIcon';
 
 const HUES = ['#6d8bff', '#34d399', '#f472b6', '#fbbf24', '#a78bfa', '#38bdf8', '#fb7185'];
@@ -23,9 +23,42 @@ const FILTERS: [string, string, string][] = [
   ['youtube_restricted', 'YouTube Restricted Mode', 'Hides mature videos on YouTube'],
 ];
 
+// ---------- Bedtime presets ----------
+const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+interface Preset { id: string; title: string; detail: string; v: { name: string; days: string[]; start: string; end: string } }
+export const BEDTIME_PRESETS: Preset[] = [
+  { id: 'school', title: 'School nights', detail: 'Sun–Thu, 9 pm – 7 am', v: { name: 'Bedtime', days: WEEK.slice(0, 5), start: '21:00', end: '07:00' } },
+  { id: 'weekend', title: 'Weekend nights', detail: 'Fri–Sat, 11 pm – 8 am', v: { name: 'Weekend bedtime', days: WEEK.slice(5), start: '23:00', end: '08:00' } },
+  { id: 'every', title: 'Every night', detail: 'Every day, 10 pm – 6 am', v: { name: 'Bedtime', days: WEEK, start: '22:00', end: '06:00' } },
+];
+const hhmm = (v: unknown) => String(v ?? '').slice(0, 5);
+const dayKey = (days: unknown) => (Array.isArray(days) ? days.map((d) => String(d).slice(0, 3).toLowerCase()).sort().join(',') : '');
+/** An existing schedule with the preset's days and times. */
+const presetSchedule = (profile: any, p: Preset) => (profile?.schedule ?? []).find((s: any) =>
+  hhmm(s.start ?? s.start_time) === p.v.start && hhmm(s.end ?? s.end_time) === p.v.end && dayKey(s.days) === dayKey(p.v.days));
+
+type Run = ReturnType<typeof useAction>['run'];
+/**
+ * Add a bedtime preset to a profile in one click. Undo removes it again: the schedule eero sent
+ * back, or else the matching one in the profile as last loaded.
+ */
+function addBedtime(run: Run, busyKey: string, profile: any, p: Preset, latest: () => any) {
+  let created: any = null;
+  return run(busyKey, async () => { const r: any = await eero.addProfileSchedule(profile, p.v); created = r?.data ?? r; },
+    `${profile.name}: ${p.title.toLowerCase()} bedtime added (${p.detail}).`,
+    async () => {
+      const s = created?.url || created?.id ? created : presetSchedule(latest() ?? profile, p);
+      if (!s) throw new Error('Couldn’t find that schedule to remove. Remove it under Schedules.');
+      await eero.deleteProfileSchedule(profile, s);
+    });
+}
+
 export default function Profiles() {
   const { nid } = useApp();
   const { data: profiles, error, refetch } = useProfiles();
+  // The newest profile list, for Undo after a bedtime preset (the list reloads after the change).
+  const profilesRef = useRef(profiles);
+  useEffect(() => { profilesRef.current = profiles; }, [profiles]);
   const { data: devices } = useDevices();
   const { data: net } = useNetwork();
   const { run, busy } = useAction();
@@ -89,10 +122,16 @@ export default function Profiles() {
                   {m.length > 6 && <span className="chip">+{m.length - 6} more</span>}
                   {m.length === 0 && <span className="muted" style={{ fontSize: 12.5 }}>No devices yet</span>}
                 </div>
-                {(p.schedule ?? []).length > 0 && (
+                {(p.schedule ?? []).length > 0 ? (
                   <div className="muted" style={{ fontSize: 12.5 }}>
                     <CalendarClock size={12} style={{ verticalAlign: -2 }} /> {(p.schedule as any[]).map((s) => `${s.name ?? 'Pause'} ${String(s.start ?? s.start_time ?? '').slice(0, 5)}–${String(s.end ?? s.end_time ?? '').slice(0, 5)}`).join(' · ')}
                   </div>
+                ) : (
+                  <button type="button" className="linklike bedtime-quick" disabled={busy === `bed:${p.url}`}
+                    title="Adds a scheduled pause on school nights. Undo or change it under Schedules."
+                    onClick={() => addBedtime(run, `bed:${p.url}`, p, BEDTIME_PRESETS[0], () => profilesRef.current?.find((x) => x.url === p.url))}>
+                    <Moon size={12} aria-hidden /> Add a school-night bedtime (Sun–Thu, 9 pm – 7 am)
+                  </button>
                 )}
                 <div className="profile-actions">
                   <Button size="sm" icon={Pencil} onClick={() => setEditing(p)}>Edit</Button>
@@ -155,6 +194,25 @@ function SchedulesModal({ profile, onClose }: { profile: any; onClose(): void })
   const [adding, setAdding] = useState(false);
   const [v, setV] = useState({ name: 'Bedtime', days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'], start: '21:00', end: '07:00' });
   const schedules: any[] = profile.schedule ?? [];
+  const latest = useRef(profile);
+  useEffect(() => { latest.current = profile; }, [profile]);
+  const presets = !adding && (
+    <div className="bedtime-presets">
+      <div className="field-label"><Moon size={13} aria-hidden /> Bedtime presets <span className="muted">· one click, Undo on the message</span></div>
+      <div className="bedtime-preset-list">
+        {BEDTIME_PRESETS.map((p) => {
+          const have = !!presetSchedule(profile, p);
+          return (
+            <button key={p.id} type="button" className={cx('bedtime-preset', have && 'added')} disabled={have || busy === `preset:${p.id}`}
+              onClick={() => addBedtime(run, `preset:${p.id}`, profile, p, () => latest.current)}>
+              {have ? <Check size={14} aria-hidden /> : <Moon size={14} aria-hidden />}
+              <span><b>{p.title}</b><small>{have ? 'Already added' : p.detail}</small></span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
   return (
     <Modal open title={`Scheduled pauses · ${profile.name}`} onClose={onClose} width={560}
       footer={adding ? <>
@@ -162,6 +220,7 @@ function SchedulesModal({ profile, onClose }: { profile: any; onClose(): void })
         <Button variant="primary" disabled={!v.name.trim() || !v.days.length} loading={busy === 'add'}
           onClick={async () => { if (await run('add', () => eero.addProfileSchedule(profile, { ...v, name: v.name.trim() }), 'Schedule added.')) setAdding(false); }}>Add schedule</Button>
       </> : <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>Add a scheduled pause</Button>}>
+      {presets}
       {adding ? <ScheduleFields value={v} onChange={setV} /> : schedules.length === 0 ? (
         <Empty icon={CalendarClock} title="No scheduled pauses">Pause this profile’s internet automatically, like at bedtime or dinner. Times use the network’s time zone.</Empty>
       ) : (

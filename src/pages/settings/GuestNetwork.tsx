@@ -6,6 +6,8 @@ import { deviceName, generatePassword } from '../../lib/format';
 import { Badge, Button, Card, CopyButton, Field, Input, KV, PageHeader, PasswordInput, SettingRow, Skeleton, Toggle } from '../../components/ui';
 import { DeviceIcon } from '../../components/DeviceIcon';
 import { WifiQrButton } from '../../components/WifiQr';
+import { GuestForSelect, GuestLeft, guestLeftLabel, guestTimed } from '../../components/PauseFor';
+import { guestTimerKey, pauseTimers, usePauseTimers } from '../../lib/pauseTimers';
 
 const SEC = (v?: string) => ({ wpa2: 'WPA2', wpa2_wpa3: 'WPA2 + WPA3', wpa3: 'WPA3' } as Record<string, string>)[String(v ?? '').toLowerCase()] ?? '—';
 
@@ -23,6 +25,8 @@ export default function GuestNetwork() {
   useEffect(() => { if (g) { setName(g.name ?? ''); setPassword(g.password ?? ''); } }, [g?.name, g?.password]);
   const guests = (devices ?? []).filter((d) => d.is_guest && d.connected);
   const open = g && !g.password;
+  const timers = usePauseTimers();
+  const timer = g?.enabled && nid ? timers.get(guestTimerKey(nid)) : undefined;
 
   if (!net) return <div className="page"><PageHeader title="Guest network" /><Card><Skeleton h={220} /></Card></div>;
   const nameErr = !name.trim() ? 'Give the guest network a name.' : name.trim() === net.name ? 'Must be different from your main network name.' : name.length > 32 ? 'At most 32 characters.' : null;
@@ -33,7 +37,7 @@ export default function GuestNetwork() {
 
   return (
     <div className="page">
-      <PageHeader title="Guest network" subtitle={g?.enabled ? `${g.name} is on` : 'Off, so guests can’t join'} />
+      <PageHeader title="Guest network" subtitle={g?.enabled ? `${g.name} is on${timer ? ` · ${guestLeftLabel(timer.until).replace(/^Off/, 'off')}` : ''}` : 'Off, so guests can’t join'} />
 
       <Card title="Guest access" icon={Users}>
         <SettingRow title="Guest network" desc="Guests get internet but can’t see or reach the devices on your main network.">
@@ -41,6 +45,16 @@ export default function GuestNetwork() {
             if (!v && guests.length && !(await guard({ title: 'Turn off the guest network?', body: `${guests.length} guest${guests.length === 1 ? ' is' : 's are'} disconnected at once.`, confirmLabel: 'Turn off', danger: true }))) return;
             run('enabled', () => eero.setGuestEnabled(nid!, v), v ? 'Guest network is on.' : 'Guest network is off.');
           }} />
+        </SettingRow>
+        <SettingRow title="Guest Wi‑Fi timer" desc={timer
+          ? 'Zero+ turns the guest network off when the time is up, even with its window closed.'
+          : g?.enabled ? 'Have Zero+ turn the guest network off by itself later.' : 'Turn the guest network on for a while. Zero+ turns it off again by itself.'}>
+          <div className="row" style={{ gap: 8 }}>
+            {timer && <GuestLeft timer={timer} />}
+            {timer
+              ? <Button size="sm" variant="ghost" loading={busy === 'keep'} onClick={() => run('keep', () => pauseTimers.cancel(timer.key), 'The guest network stays on.')}>Keep it on</Button>
+              : <GuestForSelect on={!!g?.enabled} disabled={busy === 'enabled' || busy === 'gtimer'} onPick={(c) => guestTimed(run, 'gtimer', nid!, g?.name ?? '', !!g?.enabled, c)} />}
+          </div>
         </SettingRow>
       </Card>
 

@@ -267,6 +267,10 @@ export default function Application() {
                 <Toggle checked={!!prefs[k]} disabled={!prefs.alertsEnabled} onChange={(v) => updatePrefs({ [k]: v } as any)} label={label} />
               </SettingRow>
             ))}
+            <SettingRow title="A device passes its daily data limit"
+              desc={(prefs.dataAlerts ?? []).length ? `Set on ${prefs.dataAlerts.length} device${prefs.dataAlerts.length === 1 ? '' : 's'}: ${prefs.dataAlerts.slice(0, 3).map((r) => `${r.name} (${r.gb} GB)`).join(', ')}${prefs.dataAlerts.length > 3 ? '…' : ''}. Change a limit in the device’s panel.` : 'Set a limit in a device’s panel on the Devices page (needs eero Plus).'}>
+              <Toggle checked={prefs.alertDeviceData !== false} disabled={!prefs.alertsEnabled} onChange={(v) => updatePrefs({ alertDeviceData: v })} label="A device passes its daily data limit" />
+            </SettingRow>
             <SettingRow title="Internet is slower than usual" desc={prefs.planDown > 0 ? `When a speed test gets less than this share of your ${prefs.planDown} Mbps plan.` : 'Enter your plan’s speeds on the Internet page to use this.'}>
               <div className="row" style={{ gap: 8 }}>
                 <Select value={prefs.slowSpeedPct ?? 50} disabled={!prefs.alertsEnabled || !prefs.alertSlowSpeed || !(prefs.planDown > 0)} onChange={(v) => updatePrefs({ slowSpeedPct: Number(v) })}

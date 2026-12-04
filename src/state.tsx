@@ -15,7 +15,7 @@ const DEFAULT_PREFS: Prefs = {
   autoCheckUpdates: true, autoDownloadUpdates: true, updateChannel: 'stable', refreshInterval: 60,
   accent: 'blue', theme: 'dark', accentCustom: '', lastSeenVersion: '', confirmDangerous: true, lastNetworkId: null, planDown: 0, planUp: 0, planName: '',
   keepInTray: true, startAtLogin: false, alertsEnabled: true, alertInternet: true, alertEeroOffline: true, alertNewDevice: true,
-  alertPresence: true, alertDataCap: true, alertSlowSpeed: true, slowSpeedPct: 50, alertEeroUpdate: true, weeklySummary: true, watched: [], capGB: 0, capResetDay: 1,
+  alertPresence: true, alertDataCap: true, alertSlowSpeed: true, slowSpeedPct: 50, alertEeroUpdate: true, weeklySummary: true, watched: [], alertDeviceData: true, dataAlerts: [], capGB: 0, capResetDay: 1,
   quietHours: false, quietStart: '22:00', quietEnd: '07:00', quietAllowInternet: true, speedSchedule: 0,
   historyDays: 90, hardwareAcceleration: true, trayClick: 'quick', gpuAutoDisabledAt: '',
 };
@@ -233,6 +233,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }, prefs.refreshInterval * 1000);
     return () => clearInterval(t);
   }, [authState, nid, prefs.refreshInterval, refreshAll]);
+
+  // A timed pause or guest Wi-Fi timer that ends in the background (main process) changed the
+  // network behind the page's back: refresh straight away rather than at the next interval.
+  // Timers cancelled by hand end long before they're due, and those changes refresh themselves.
+  useEffect(() => {
+    if (authState !== 'signedIn' || !nid) return;
+    let known = new Map<string, number>();
+    pauseTimers.list().then((l) => { known = new Map(l.map((t) => [t.key, t.until])); }).catch(() => {});
+    return pauseTimers.subscribe((l) => {
+      const fired = [...known].some(([key, until]) => until <= Date.now() + 5_000 && !l.some((t) => t.key === key));
+      known = new Map(l.map((t) => [t.key, t.until]));
+      if (fired && getMode() === 'live') void refreshAll();
+    });
+  }, [authState, nid, refreshAll]);
 
   const runSpeedtest = useCallback(async () => {
     if (!nid || speedRunning) return;

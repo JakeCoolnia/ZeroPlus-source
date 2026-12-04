@@ -105,7 +105,7 @@ let qt; for (let i = 0; i < 30 && !qt; i++) { await wait(300); qt = (await pages
 const q = await connect(qt);
 const qv = await q.run(`${H}
   for (let i = 0; i < 40 && !document.querySelector('.quick-section .pause-for'); i++) await W(150);
-  const row = [...document.querySelectorAll('.quick-row')].find(r => r.querySelector('.pause-for'));
+  const row = [...document.querySelectorAll('.quick-section')].filter(s => /Profiles/.test(s.querySelector('h4')?.textContent ?? '')).flatMap(s => [...s.querySelectorAll('.quick-row')]).find(r => r.querySelector('.pause-for'));
   const name = row.querySelector('.quick-row-name').textContent;
   pick(row.querySelector('.pause-for select'), '2h'); await W(1000);
   const r2 = [...document.querySelectorAll('.quick-row')].find(r => r.querySelector('.quick-row-name')?.textContent === name);

@@ -5,8 +5,8 @@ import { eero } from '../lib/api';
 import { deviceName, fmtBytes, fmtNum, isOnline, speedValue, timeAgo } from '../lib/format';
 import { Badge, Button, Card, Empty, PageHeader, Skeleton, StatusDot, Toggle, cx } from '../components/ui';
 import { DeviceIcon } from '../components/DeviceIcon';
-import { profileTimerKey, usePauseTimers } from '../lib/pauseTimers';
-import { PauseLeft } from '../components/PauseFor';
+import { guestTimerKey, profileTimerKey, usePauseTimers } from '../lib/pauseTimers';
+import { GuestForSelect, GuestLeft, PauseLeft, guestTimed } from '../components/PauseFor';
 import { WeeklySummaryCard } from '../components/WeeklySummary';
 
 export default function Overview() {
@@ -39,6 +39,7 @@ export default function Overview() {
   const top = usage.top.slice(0, 6);
   const maxUse = Math.max(1, ...top.map((r) => r.down + r.up));
   const guestOn = !!net?.guest_network?.enabled;
+  const guestTimer = guestOn && nid ? timers.get(guestTimerKey(nid)) : undefined;
 
   return (
     <div className="page overview">
@@ -107,7 +108,11 @@ export default function Overview() {
             <Toggle checked={guestOn} disabled={!net || busy === 'guest'} label="Guest network"
               onChange={(v) => run('guest', () => eero.setGuestEnabled(nid!, v), v ? 'Guest network turned on.' : 'Guest network turned off.')} />
           </div>
-          <div className="stat-sub ellipsis">{net?.guest_network?.name ?? ' '}</div>
+          <div className="stat-sub ov-guest-sub">
+            {guestTimer ? <GuestLeft timer={guestTimer} /> : <span className="ellipsis">{net?.guest_network?.name ?? ' '}</span>}
+            {net && !guestTimer && <GuestForSelect className="compact" on={guestOn} disabled={busy === 'guest' || busy === 'gtimer'}
+              onPick={(c) => guestTimed(run, 'gtimer', nid!, net.guest_network?.name ?? '', guestOn, c)} />}
+          </div>
         </div>
       </div>
 

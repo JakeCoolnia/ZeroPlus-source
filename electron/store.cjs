@@ -38,6 +38,8 @@ const DEFAULT_PREFS = {
   alertEeroUpdate: true, // an eeroOS update is ready
   weeklySummary: true, // a short summary every Monday morning
   watched: [], // [{ mac, name }] devices to announce arriving / leaving
+  alertDeviceData: true, // a device passes its daily data limit (eero Plus)
+  dataAlerts: [], // [{ mac, name, gb }] daily data limits per device
   // Monthly data allowance (GB, 0 = off) and the day the billing month starts
   capGB: 0,
   capResetDay: 1,
@@ -240,7 +242,7 @@ function importLocal(data) {
 
 /** Everything Zero+ has recorded on this PC (not settings or the sign-in). */
 function clearLocalData() {
-  for (const f of ['outages.json', 'speedlog.json', 'timeline.json', 'notes.json', 'errors.log', 'eerolog.json']) { // not pauses.json: running timers must still resume
+  for (const f of ['outages.json', 'speedlog.json', 'timeline.json', 'notes.json', 'errors.log', 'eerolog.json', 'alerts.json']) { // not pauses.json: running timers must still resume
     try { fs.unlinkSync(file(f)); } catch { /* none */ }
   }
 }

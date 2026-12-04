@@ -353,7 +353,7 @@ const routes: [string, RegExp, Handler][] = [
   })],
   ['GET', /^\/2\.2\/eeros\/\d+\/firmware_update\/history/, () => ({ data: [{ id: 'f1', firmware_version: 'v7.6.1-12', update_type: 'automatic', duration_seconds: 512, outcome: 'Success', status: 'completed', finished_at: ago(60 * 24 * 32) }] })],
   ['POST', /^\/2\.2\/networks\/\d+\/profiles\/(\d+)\/schedules$/, (m, b) => { const p: any = S.profiles.find((x) => x.url.endsWith(`/${m[1]}`)); const s = { url: `${p.url}/schedules/${++S.nextId}`, ...b }; (p.schedule ??= []).push(s); return s; }],
-  ['DELETE', /^\/2\.2\/networks\/\d+\/profiles\/(\d+)\/schedules\/(\d+)$/, (m) => { const p: any = S.profiles.find((x) => x.url.endsWith(`/${m[1]}`)); p.schedule = (p.schedule ?? []).filter((s: any) => !s.url.endsWith(`/${m[2]}`)); return {}; }],
+  ['DELETE', /^\/2\.2\/networks\/\d+\/profiles\/(\d+)\/schedules\/(\d+)$/, (m) => { const p: any = S.profiles.find((x) => x.url.endsWith(`/${m[1]}`)) ?? (m[1] === '500' ? S.defaultProfile : null); if (!p) return {}; p.schedule = (p.schedule ?? []).filter((s: any) => !s.url.endsWith(`/${m[2]}`)); return {}; }],
 
   ['PUT', /^\/2\.2\/networks\/\d+\/settings$/, (_m, b) => {
     Object.assign(S.network, b);

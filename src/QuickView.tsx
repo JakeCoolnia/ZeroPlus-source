@@ -5,8 +5,8 @@ import { applyTheme } from './lib/theme';
 import { deviceName, isOnline, speedValue, timeAgo } from './lib/format';
 import { Toggle, cx } from './components/ui';
 import { BrandMark } from './components/BrandMark';
-import { pauseTimers, profileTarget, profileTimerKey, remainingLabel, untilFor, usePauseTimers } from './lib/pauseTimers';
-import { PauseForSelect } from './components/PauseFor';
+import { guestTarget, guestTimerKey, guestUntil, pauseTimers, profileTarget, profileTimerKey, remainingLabel, untilFor, usePauseTimers } from './lib/pauseTimers';
+import { GuestForSelect, PauseForSelect, guestLeftLabel } from './components/PauseFor';
 
 /**
  * The tray quick view: a small pop-up by the tray icon (see main.cjs toggleQuickView) with the
@@ -24,6 +24,8 @@ type Data = {
   devicesTotal: number;
   newDevices: { key: string; name: string; at: number }[];
   profiles: any[];
+  /** null when this network has no guest network settings. */
+  guest: { enabled: boolean; name: string } | null;
   speed: { down: number | null; up: number | null; units: string; date: string | null };
 };
 
@@ -95,6 +97,7 @@ export default function QuickView() {
         devicesTotal: devices.length,
         newDevices,
         profiles,
+        guest: net?.guest_network ? { enabled: !!net.guest_network.enabled, name: String(net.guest_network.name ?? '') } : null,
         speed: { down: down.value, up: up.value, units: down.units || 'Mbps', date: net?.speed?.date ?? null },
       });
       setError(null);
@@ -149,6 +152,30 @@ export default function QuickView() {
     } finally {
       setBusy(null);
     }
+  };
+
+  /** Guest network on or off (switching it by hand ends its timer). */
+  const setGuest = async (enabled: boolean): Promise<boolean> => {
+    if (!nid) return false;
+    setBusy('guest');
+    setData((d) => d && d.guest && { ...d, guest: { ...d.guest, enabled } });
+    try {
+      await eero.setGuestEnabled(nid, enabled);
+      return true;
+    } catch (e: any) {
+      setError(e?.message || 'That didn’t work.');
+      setData((d) => d && d.guest && { ...d, guest: { ...d.guest, enabled: !enabled } });
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Guest network on for a while (or, if it's on, off after a while): Zero+ turns it off by itself. */
+  const guestFor = async (choiceId: string) => {
+    if (!nid || !data?.guest) return;
+    if (!data.guest.enabled && !(await setGuest(true))) return;
+    await pauseTimers.set(guestTarget(nid, data.guest.name), guestUntil(choiceId)).catch((e) => setError(e?.message || 'Couldn’t start the timer.'));
   };
 
   const runSpeedTest = async () => {
@@ -236,6 +263,21 @@ export default function QuickView() {
                 ))}
               </section>
             )}
+
+            {data.guest && (() => {
+              const gt = data.guest.enabled && nid ? timers.get(guestTimerKey(nid)) : undefined;
+              return (
+                <section className="quick-section">
+                  <h4><Wifi size={12} /> Guest Wi‑Fi</h4>
+                  <div className="quick-row">
+                    <span className="quick-row-name">{data.guest.name || 'Guest network'}</span>
+                    <small>{data.guest.enabled ? (gt ? guestLeftLabel(gt.until) : 'On') : 'Off'}</small>
+                    {!gt && <GuestForSelect className="compact" on={data.guest.enabled} disabled={busy === 'guest'} onPick={guestFor} />}
+                    <Toggle checked={data.guest.enabled} label="Guest network" disabled={busy === 'guest'} onChange={(on) => setGuest(on)} />
+                  </div>
+                </section>
+              );
+            })()}
 
             <section className="quick-section">
               <h4><Users size={12} /> Profiles</h4>

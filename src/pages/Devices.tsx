@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { Activity, Ban, Cable, ClipboardCopy, Eye, Info, Pause, Pin, Play, Power, Router, Search, Share2, ShieldBan, Smartphone, Timer, Wifi } from 'lucide-react';
-import { useAction, useApp, useDevices, useGuard, useProfiles, useUsage24h } from '../state';
+import { useAction, useApp, useDevices, useGuard, useNetwork, useProfiles, useUsage24h } from '../state';
 import { appApi, bridge, eero, macKey as noteKey } from '../lib/api';
 import { band, deviceName, fmtBytes, signalBars, signalDbm, timeAgo } from '../lib/format';
 import { Badge, Button, Card, CopyButton, Drawer, Empty, ErrorState, Field, Input, KV, PageHeader, Segmented, Select, SignalBars, Skeleton, Toggle, cx } from '../components/ui';
@@ -361,6 +361,39 @@ export function useDeviceMenu() {
   };
 }
 
+/** Daily data alert limits offered for a device, in GB. */
+const DATA_LIMITS = [1, 2, 5, 10, 25, 50, 100, 250];
+
+/** "Tell me when this device uses more than 50 GB in a day" (eero Plus; checked every half hour). */
+function DataAlertRow({ d }: { d: any }) {
+  const { prefs, updatePrefs, toast } = useApp();
+  const { data: net } = useNetwork();
+  const plus = net?.premium_status === 'active';
+  const key = noteKey(d.mac);
+  const rules = prefs.dataAlerts ?? [];
+  const current = rules.find((r) => noteKey(r.mac) === key)?.gb ?? 0;
+  const off = !prefs.alertsEnabled || prefs.alertDeviceData === false;
+  const set = async (gb: number) => {
+    const others = rules.filter((r) => noteKey(r.mac) !== key);
+    await updatePrefs({ dataAlerts: gb ? [...others, { mac: d.mac, name: deviceName(d), gb }] : others });
+    toast(gb ? `You’ll get an alert when ${deviceName(d)} uses more than ${gb} GB in a day.` : 'Data alert removed.', 'good');
+  };
+  return (
+    <div className="watch-row">
+      <div>
+        <div style={{ fontWeight: 580 }}>Daily data alert</div>
+        <div className="muted" style={{ fontSize: 12.5 }}>
+          {!plus ? 'Needs eero Plus: eero only shares per-device data with it.'
+            : off ? 'Desktop alerts or data alerts are switched off in Settings → Application.'
+            : 'Desktop alert when it uses more than this in a day (since midnight). Checked every half hour.'}
+        </div>
+      </div>
+      <Select value={current} disabled={!plus && !current} onChange={(v) => set(Number(v))} label="Daily data alert"
+        options={[{ value: 0, label: 'Off' }, ...(DATA_LIMITS.includes(current) || !current ? [] : [{ value: current, label: `${current} GB` }]), ...DATA_LIMITS.map((n) => ({ value: n, label: `Over ${n} GB` }))]} />
+    </div>
+  );
+}
+
 function DeviceDrawer({ device: d, onClose }: { device: any; onClose(): void }) {
   const timers = usePauseTimers();
   const { nid, go, prefs, updatePrefs } = useApp();
@@ -449,6 +482,7 @@ function DeviceDrawer({ device: d, onClose }: { device: any; onClose(): void }) 
               watched: v ? [...prefs.watched.filter((w) => w.mac !== d.mac), { mac: d.mac, name: deviceName(d) }] : prefs.watched.filter((w) => w.mac !== d.mac),
             })} />
           </div>
+          <DataAlertRow d={d} />
 
           <h4 className="dv-section">Details</h4>
           <KV items={[

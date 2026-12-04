@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Activity, AppWindow, ArchiveRestore, ArrowLeftRight, Bell, Check, ChevronDown, CircleAlert, Globe, Info, LayoutDashboard, Loader2, LogOut,
-  RefreshCw, Router, Share2, Signal, SlidersHorizontal, Smartphone, UserRound, UserRoundCog, Users, Wifi, Wrench, X,
+  RefreshCw, Router, Share2, Signal, SlidersHorizontal, Smartphone, Trash2, UserRound, UserRoundCog, Users, Wifi, Wrench, X,
 } from 'lucide-react';
+import { useZeroAlerts } from './lib/alerts';
+import { ZeroAlertList, useMarkSeenWhileOpen } from './components/ZeroAlerts';
 import { useAction, useApp, useUi, useDevices, useEeros, useHasUnread, useNetwork, useNotificationSettings, useNotifications, useProfiles } from './state';
 import { Button, Drawer, Empty, Modal, Segmented, SettingRow, Skeleton, Toggle, cx } from './components/ui';
 import { eeroMore, idFromUrl } from './lib/api';
@@ -244,33 +246,47 @@ function NetworkSwitcher() {
   );
 }
 
-/** Bell with eero's network-wide unread dot; opens the notification history and alert switches. */
+type BellTab = 'list' | 'zero' | 'settings';
+/**
+ * Bell with an unread dot (eero's network-wide notifications, or new Zero+ alerts); opens eero's
+ * notification history, Zero+'s own alert history, and eero's alert switches.
+ */
 function NotificationsBell() {
-  const { nid } = useApp();
+  const { nid, go } = useApp();
   const { data: unread } = useHasUnread();
+  const zero = useZeroAlerts();
   const [open, setOpen] = useState(false);
-  // Remembers History / Alert settings between openings (and restarts) on this PC.
-  const [tab, setTabState] = useState<'list' | 'settings'>(() => {
-    try { return localStorage.getItem('zeroplus.notificationsTab') === 'settings' ? 'settings' : 'list'; } catch { return 'list'; }
+  // Remembers the tab between openings (and restarts) on this PC.
+  const [tab, setTabState] = useState<BellTab>(() => {
+    try { const t = localStorage.getItem('zeroplus.notificationsTab'); return t === 'settings' || t === 'zero' ? t : 'list'; } catch { return 'list'; }
   });
-  const setTab = (t: 'list' | 'settings') => {
+  const setTab = (t: BellTab) => {
     setTabState(t);
     try { localStorage.setItem('zeroplus.notificationsTab', t); } catch { /* not important */ }
   };
   const { data: items, loading } = useNotifications();
   const { data: settings } = useNotificationSettings();
   const { run, busy } = useAction();
+  useMarkSeenWhileOpen(open && tab === 'zero', zero.unseen, zero.markSeen);
+  const footer = tab === 'list' && unread
+    ? <Button variant="primary" icon={Check} loading={busy === 'read'} onClick={() => run('read', () => eeroMore.markRead(nid!), 'All marked read.')}>Mark all read</Button>
+    : tab === 'zero' && zero.items.length ? <Button variant="ghost" icon={Trash2} loading={busy === 'clear'} onClick={() => run('clear', zero.clear, 'Alert history cleared.')}>Clear history</Button> : undefined;
   return (
     <>
-      <Button size="sm" variant="ghost" icon={Bell} title="Notifications" onClick={() => setOpen(true)} style={{ position: 'relative' }}>
-        {unread ? <span className="bell-dot" /> : null}
+      <Button size="sm" variant="ghost" icon={Bell} title={zero.unseen ? `Notifications (${zero.unseen} new from Zero+)` : 'Notifications'} onClick={() => setOpen(true)} style={{ position: 'relative' }}>
+        {unread || zero.unseen ? <span className="bell-dot" /> : null}
       </Button>
-      <Drawer open={open} title="Notifications" onClose={() => setOpen(false)}
-        footer={tab === 'list' && unread ? <Button variant="primary" icon={Check} loading={busy === 'read'} onClick={() => run('read', () => eeroMore.markRead(nid!), 'All marked read.')}>Mark all read</Button> : undefined}>
-        <Segmented<'list' | 'settings'> value={tab} onChange={setTab} options={[{ value: 'list', label: 'History' }, { value: 'settings', label: 'Alert settings' }]} />
+      <Drawer open={open} title="Notifications" onClose={() => setOpen(false)} footer={footer}>
+        <Segmented<BellTab> value={tab} onChange={setTab} options={[
+          { value: 'list', label: 'From eero' },
+          { value: 'zero', label: 'From Zero+', count: zero.unseen || undefined },
+          { value: 'settings', label: 'Alert settings' },
+        ]} />
         {/* Built only while the panel is open (the top bar re-renders often). */}
         {open && <div className="mt-16">
-          {tab === 'list' ? (
+          {tab === 'zero' ? (
+            <ZeroAlertList items={zero.items} seenAt={zero.seenAt} onOpen={(page) => { setOpen(false); go(page); }} />
+          ) : tab === 'list' ? (
             loading ? <Skeleton h={200} /> : !(items ?? []).length ? <Empty icon={Bell} title="No notifications" /> : (
               <div className="feed">
                 {(items ?? []).map((n: any) => (

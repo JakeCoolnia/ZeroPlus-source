@@ -2,6 +2,18 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.4.3] - 2026-12-04
+
+### Added
+- 📶 **Guest Wi‑Fi timer**: turn the guest network on for 1, 2, 4 or 8 hours or until 10 am (or set it to turn off later) from the Overview tile, Guest network settings and the tray quick view. Zero+'s background process turns it off on time, with the window closed and after sleep or a restart. Switching guest Wi‑Fi by hand (in Zero+ or the eero app), Undo or "Keep it on" ends the timer.
+- 🔔 **Alert history**: a "From Zero+" tab in the bell lists every alert Zero+ raised (newest first, up to 300 or 30 days), with a count of new ones; alerts held back by quiet hours are listed and marked. Click one to open its page; "Clear history" empties it. Stored in `alerts.json`, removed by "Clear local data".
+- 🌙 **Bedtime presets**: one click adds a school-night bedtime (Sun–Thu, 9 pm – 7 am) to a profile without schedules; the Schedules window also offers weekend (Fri–Sat, 11 pm – 8 am) and every-night (10 pm – 6 am) presets. Undo removes it.
+- 📊 **Daily data alert** (eero Plus): pick a limit from 1 to 250 GB in a device's panel and get one alert a day when it passes it (checked every 30 minutes, counted from local midnight). Switch them all off in Settings → Application.
+
+### Changed
+- Open pages refresh as soon as a timed pause or guest timer ends in the background.
+- The bell's tabs are now "From eero", "From Zero+" and "Alert settings".
+
 ## [1.4.2] - 2026-12-03
 
 ### Added

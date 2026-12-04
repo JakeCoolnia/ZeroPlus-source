@@ -55,7 +55,8 @@ export async function startMockEero({ port = 0, latencyMs = 20 } = {}) {
   const readBody = (req) => new Promise((resolve) => {
     let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => {
       if (!b) return resolve({});
-      if ((req.headers['content-type'] || '').includes('application/x-www-form-urlencoded')) return resolve(Object.fromEntries(new URLSearchParams(b)));
+      // eero reads form fields "true"/"false" as booleans, so the fake one does too.
+      if ((req.headers['content-type'] || '').includes('application/x-www-form-urlencoded')) return resolve(Object.fromEntries([...new URLSearchParams(b)].map(([k, v]) => [k, v === 'true' ? true : v === 'false' ? false : v])));
       try { resolve(JSON.parse(b)); } catch { resolve({}); }
     });
   });

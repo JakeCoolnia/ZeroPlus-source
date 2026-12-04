@@ -28,10 +28,30 @@ export function untilFor(id: string, now = new Date()): number {
   return m.getTime();
 }
 
+/** The guest Wi-Fi timer's choices: how long the guest network stays on. */
+export const GUEST_CHOICES: { id: string; short: string }[] = [
+  { id: '1h', short: '1 hour' },
+  { id: '2h', short: '2 hours' },
+  { id: '4h', short: '4 hours' },
+  { id: '8h', short: '8 hours' },
+  { id: 'tomorrow', short: 'Until 10 am' },
+];
+
+/** When a guest choice ends. "Until 10 am" means the next 10 am that's at least 2 hours away. */
+export function guestUntil(id: string, now = new Date()): number {
+  const t = now.getTime();
+  const hours = { '1h': 1, '2h': 2, '4h': 4, '8h': 8 }[id];
+  if (hours) return t + hours * 3600_000;
+  const m = new Date(now);
+  m.setHours(10, 0, 0, 0);
+  if (m.getTime() <= t + 2 * 3600_000) m.setDate(m.getDate() + 1);
+  return m.getTime();
+}
+
 /** "42 min", "1 h 20 min" or "until 7:00 am": how long a timed pause has left. */
-export function remainingLabel(until: number, now = Date.now()): string {
+export function remainingLabel(until: number, now = Date.now(), ending = 'resuming…'): string {
   const ms = until - now;
-  if (ms <= 60_000) return 'resuming…';
+  if (ms <= 60_000) return ending;
   const mins = Math.ceil(ms / 60_000);
   if (mins < 60) return `${mins} min left`;
   if (mins < 120) return `1 h ${mins - 60 ? `${mins - 60} min ` : ''}left`;
@@ -53,6 +73,11 @@ export function deviceTarget(nid: string, d: any, name: string) {
 export function profileTarget(nid: string, p: any) {
   return { kind: 'profile' as const, key: profileTimerKey(p), name: p?.name ?? 'Profile', paths: [p?.url || `${N(nid)}/profiles/${idFromUrl(p?.url)}`] };
 }
+export const guestTimerKey = (nid: string) => `guest:${nid}`;
+/** The guest network's timer turns it off (PUT { enabled: false } to /guestnetwork). */
+export function guestTarget(nid: string, name: string) {
+  return { kind: 'guest' as const, key: guestTimerKey(nid), name: name || 'the guest network', paths: [`${N(nid)}/guestnetwork`] };
+}
 
 // ---------- demo timers (in this page only) ----------
 let demoTimers: PauseTimer[] = [];
@@ -64,7 +89,13 @@ async function fireDemo(now = Date.now()) {
   const due = demoTimers.filter((t) => t.until <= now);
   demoTimers = demoTimers.filter((t) => t.until > now);
   for (const t of due) {
-    for (const p of t.paths) { try { await request('PUT', p, { paused: false }); break; } catch { /* try the next */ } }
+    for (const p of t.paths) {
+      try {
+        if (t.kind === 'guest') await request('PUT', p, { enabled: false }, { form: true });
+        else await request('PUT', p, { paused: false });
+        break;
+      } catch { /* try the next */ }
+    }
   }
   if (due.length) { emit(demoTimers); window.dispatchEvent(new CustomEvent('zeroplus:pause-resumed', { detail: due })); }
   armDemo();

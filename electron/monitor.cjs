@@ -37,6 +37,7 @@ const MAX_SPANS = 800; // per device; plenty for 30 days of comings and goings
 const MAX_SPEED_LOG = 3000;
 const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000; // look for eeroOS updates four times a day
 const MAX_EERO_LOG = 500;
+const USAGE_EVERY_MS = 30 * 60 * 1000; // per-device daily data alerts
 
 const list = (x) => (Array.isArray(x) ? x : Array.isArray(x?.data) ? x.data : []);
 const macKey = (m) => String(m ?? '').replace(/[:-]/g, '').toLowerCase();
@@ -88,14 +89,43 @@ function ping(ip) {
   });
 }
 
+/** The data alerts you set, cleaned: [{ mac (no separators, lower case), name, gb }]. */
+function dataAlertRules(saved) {
+  if (!Array.isArray(saved)) return [];
+  const out = [];
+  for (const r of saved.slice(0, 50)) {
+    const mac = macKey(r?.mac);
+    const gb = Number(r?.gb);
+    if (mac.length === 12 && Number.isFinite(gb) && gb > 0 && gb <= 10000) out.push({ mac, name: String(r.name || 'A device').slice(0, 80), gb });
+  }
+  return out;
+}
+
+/** eero's per-device data breakdown → Map(mac key → bytes down + up). */
+function deviceBytes(raw) {
+  const num = (v) => (typeof v === 'number' ? v : typeof v?.value === 'number' ? v.value : Number(v) || 0);
+  const map = new Map();
+  for (const r of list(raw?.devices ?? raw)) {
+    const k = macKey(r?.mac);
+    if (!k) continue;
+    let bytes = 0;
+    if (r.download !== undefined || r.upload !== undefined) bytes = num(r.download) + num(r.upload);
+    else for (const s of r.series ?? []) for (const v of s.values ?? []) bytes += num(v.value);
+    map.set(k, (map.get(k) ?? 0) + bytes);
+  }
+  return map;
+}
+
 class Monitor {
-  constructor({ client, store, notify, onStatus, onBattery, onDevices }) {
+  constructor({ client, store, notify, onStatus, onBattery, onDevices, onNetwork, record }) {
     this.client = client;
     this.store = store;
     this.notify = notify; // (title, body, page?) => void
+    this.record = record; // ({ kind, title, body, page, quiet }) => void: the alert history
     this.onStatus = onStatus; // (problem: string | null) => void, for the tray icon
     this.onBattery = onBattery ?? (() => false); // () => boolean
     this.onDevices = onDevices; // (devices) => void, e.g. timed pauses that were resumed elsewhere
+    this.onNetwork = onNetwork; // (nid, network) => void, e.g. a guest timer whose network was turned off elsewhere
     this.pendingAlerts = [];
     this.paused = false;
     this.lastPrune = 0;
@@ -135,15 +165,23 @@ class Monitor {
 
   /**
    * Raise a network alert, unless alerts are off or it's quiet hours. `kind` is the alert's own
-   * setting: internet, eero, device, presence or cap.
+   * setting: internet, eero, device, presence, cap, slow, update or usage. Every alert that's switched
+   * on goes into the alert history, including ones quiet hours held back (marked as such).
    */
   alert(kind, prefs, title, body, page) {
-    const own = { internet: 'alertInternet', eero: 'alertEeroOffline', device: 'alertNewDevice', presence: 'alertPresence', cap: 'alertDataCap', slow: 'alertSlowSpeed', update: 'alertEeroUpdate' }[kind];
+    const own = { internet: 'alertInternet', eero: 'alertEeroOffline', device: 'alertNewDevice', presence: 'alertPresence', cap: 'alertDataCap', slow: 'alertSlowSpeed', update: 'alertEeroUpdate', usage: 'alertDeviceData' }[kind];
     if (!prefs.alertsEnabled || (own && !prefs[own])) return false;
-    if (inQuietHours(prefs) && !(kind === 'internet' && prefs.quietAllowInternet)) return false;
+    const quiet = inQuietHours(prefs) && !(kind === 'internet' && prefs.quietAllowInternet);
+    this.remember(kind, title, body, page, quiet);
+    if (quiet) return false;
     if (kind === 'internet') this.notify(title, body, page);
     else this.pendingAlerts.push({ title, body, page });
     return true;
+  }
+
+  /** Add an alert to the history (never lets a problem there stop a check). */
+  remember(kind, title, body, page, quiet = false) {
+    try { this.record?.({ kind, title, body, page, quiet }); } catch (e) { console.warn('[monitor] alert history:', e?.message); }
   }
 
   /**
@@ -267,6 +305,7 @@ class Monitor {
       for (const k of Object.keys(state.presence)) if (!watched.some((w) => macKey(w.mac) === k)) delete state.presence[k];
 
       try { this.onDevices?.(devices); } catch (err) { console.warn('[monitor] onDevices:', err?.message); }
+      try { this.onNetwork?.(nid, net); } catch (err) { console.warn('[monitor] onNetwork:', err?.message); }
 
       // History kept on this PC: device timeline and speed results; then maybe a scheduled test.
       this.recordTimeline(devices, prevCheck);
@@ -297,6 +336,9 @@ class Monitor {
           }
         }
       }
+
+      // Per-device daily data alerts (every half hour)
+      await this.checkDeviceData(N, state, prefs);
     } catch (e) {
       // eero's cloud didn't answer. Work out whether the internet is down or just this PC.
       if (e?.code === 'network' || e?.status === 0) {
@@ -337,7 +379,9 @@ class Monitor {
     const s = this.summary(prefs, now.getTime());
     state.summaryWeek = week; // also when there's too little history: try again next week
     if (!s.enoughData) return false;
-    this.notify('Your network last week', summaryLine(s), 'overview');
+    const line = summaryLine(s);
+    this.remember('summary', 'Your network last week', line, 'overview');
+    this.notify('Your network last week', line, 'overview');
     return true;
   }
 
@@ -444,6 +488,36 @@ class Monitor {
     return this.alert('update', prefs, 'eeroOS update ready', `eeroOS ${ver} is ready to install on ${netName}. Install it now or let eero do it overnight.`, 'updates');
   }
 
+  /**
+   * "Tell me when the Gaming PC uses more than 50 GB in a day" (eero Plus). Every half hour, reads
+   * today's data per device (since local midnight) and alerts once per device per day when one of
+   * the devices you chose passes its limit. Networks without eero Plus just get no answer: skipped.
+   */
+  async checkDeviceData(N, state, prefs, now = new Date()) {
+    const rules = dataAlertRules(prefs.dataAlerts);
+    if (!rules.length || !prefs.alertsEnabled || prefs.alertDeviceData === false) return false;
+    if (now.getTime() - (state.usageCheckedAt || 0) < USAGE_EVERY_MS) return false;
+    state.usageCheckedAt = now.getTime();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const day = `${midnight.getFullYear()}-${String(midnight.getMonth() + 1).padStart(2, '0')}-${String(midnight.getDate()).padStart(2, '0')}`;
+    if (state.usageDay !== day) { state.usageDay = day; state.usageSent = []; }
+    const q = `start=${encodeURIComponent(midnight.toISOString())}&end=${encodeURIComponent(now.toISOString())}`;
+    const raw = await this.client.request('GET', `${N}/data_usage/breakdown?${q}`).catch(() => null);
+    if (!raw) return false;
+    const used = deviceBytes(raw);
+    const sent = new Set(Array.isArray(state.usageSent) ? state.usageSent : []);
+    let raised = 0;
+    for (const r of rules) {
+      const bytes = used.get(r.mac) ?? 0;
+      if (sent.has(r.mac) || bytes < r.gb * 1e9) continue;
+      sent.add(r.mac);
+      this.alert('usage', prefs, `${r.name} used over ${r.gb} GB today`, `${(bytes / 1e9).toFixed(1)} GB since midnight. You asked to hear when it passes ${r.gb} GB in a day.`, 'devices');
+      raised++;
+    }
+    state.usageSent = [...sent];
+    return raised > 0;
+  }
+
   /** Start a speed test when automatic tests are on and the last result (from anyone) is old enough. */
   async maybeSpeedTest(N, net, state, prefs) {
     const hours = Number(prefs.speedSchedule) || 0;
@@ -456,4 +530,4 @@ class Monitor {
   }
 }
 
-module.exports = { Monitor, cycleStart, inQuietHours, mbps, anyReachable, ping };
+module.exports = { Monitor, cycleStart, inQuietHours, mbps, anyReachable, ping, dataAlertRules, deviceBytes };

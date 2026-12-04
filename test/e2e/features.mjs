@@ -194,7 +194,7 @@ check('The crash is written to errors.log', log?.some((l) => /page:Internet: Tes
 // --- App-wide safety net: a crash outside a page (the notifications panel in the top bar)
 const appCrash = await run(`${H} const orig = Date.prototype.toLocaleDateString;
   Date.prototype.toLocaleDateString = function () { throw new Error('Test crash in the top bar'); };
-  document.querySelector('.topbar button[title="Notifications"]')?.click(); await W(600);
+  document.querySelector('.topbar button[title^="Notifications"]')?.click(); await W(600);
   Date.prototype.toLocaleDateString = orig;
   const card = document.querySelector('.crash-card');
   return { title: card?.querySelector('h2')?.textContent, hasReload: !!btn(/Reload Zero\\+/, card ?? document) };`);
@@ -206,7 +206,7 @@ check('“Reload Zero+” brings the app back', back === true, back);
 
 // --- Side panels: never trapped under Windows' window buttons, and four ways out
 const panel = await run(`${H}
-  const open = async () => { document.querySelector('button[title=Notifications]').click(); await W(500); return document.querySelector('.drawer'); };
+  const open = async () => { document.querySelector('button[title^="Notifications"]').click(); await W(500); return document.querySelector('.drawer'); };
   const d = await open(); if (!d) return { opened: false };
   const ov = d.closest('.overlay'), x = d.querySelector('button[aria-label=Close]').getBoundingClientRect();
   const r = { opened: true, onBody: ov.parentElement === document.body, top: Math.round(d.getBoundingClientRect().top),
@@ -228,7 +228,7 @@ const tabKey = async (shift = false) => {
   await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
   await wait(40);
 };
-await run(`${H} document.querySelector('button[title=Notifications]').focus(); document.querySelector('button[title=Notifications]').click(); await W(500); return 1`);
+await run(`${H} document.querySelector('button[title^="Notifications"]').focus(); document.querySelector('button[title^="Notifications"]').click(); await W(500); return 1`);
 const inside = [];
 inside.push(await run(`return !!document.activeElement?.closest('.drawer')`));
 for (let i = 0; i < 14; i++) { await tabKey(); inside.push(await run(`return !!document.activeElement?.closest('.drawer')`)); }
@@ -236,18 +236,18 @@ for (let i = 0; i < 6; i++) { await tabKey(true); inside.push(await run(`return 
 await run(`${H} key('Escape'); await W(300); return 1`);
 const backToBell = await run(`return document.activeElement?.getAttribute('title')`);
 check('Tab and Shift+Tab stay inside an open panel', inside.every(Boolean), inside);
-check('Closing a panel puts focus back where it was', backToBell === 'Notifications', backToBell);
+check('Closing a panel puts focus back where it was', (backToBell ?? '').startsWith('Notifications'), backToBell);
 
 // Notifications remembers its tab between openings.
 const tabMemory = await run(`${H}
-  const open = async () => { document.querySelector('button[title=Notifications]').click(); await W(500); };
+  const open = async () => { document.querySelector('button[title^="Notifications"]').click(); await W(500); };
   const current = () => document.querySelector('.drawer .segmented button[aria-pressed=true], .drawer .segmented .active, .drawer [aria-selected=true]')?.textContent?.trim();
   await open(); btn(/^Alert settings$/, document.querySelector('.drawer')).click(); await W(300); key('Escape'); await W(300);
   await open(); const remembered = current(); const hasToggles = !!document.querySelector('.drawer .setting-row, .drawer .toggle, .drawer [role=switch]');
-  btn(/^History$/, document.querySelector('.drawer')).click(); await W(200); key('Escape'); await W(300);
+  btn(/^From eero$/, document.querySelector('.drawer')).click(); await W(200); key('Escape'); await W(300);
   await open(); const back = current(); key('Escape'); await W(300);
   return { remembered, hasToggles, back };`);
-check('Notifications reopens on the tab you last used', tabMemory?.remembered === 'Alert settings' && tabMemory.back === 'History', tabMemory);
+check('Notifications reopens on the tab you last used', tabMemory?.remembered === 'Alert settings' && tabMemory.back === 'From eero', tabMemory);
 
 // Report a problem warns that GitHub is public before anything is copied or opened.
 const report = await run(`${H}

@@ -77,6 +77,13 @@ export interface Bridge {
     cancel(key: string): Promise<BridgeResult<boolean>>;
     onChange(cb: (list: PauseTimer[]) => void): () => void;
   };
+  /** Every alert Zero+ raised (electron/alert-log.cjs). */
+  alerts?: {
+    list(): Promise<BridgeResult<AlertState>>;
+    seen(): Promise<BridgeResult<AlertState>>;
+    clear(): Promise<BridgeResult<AlertState>>;
+    onChange(cb: (state: AlertState) => void): () => void;
+  };
   quick?: {
     openMain(page?: string): Promise<BridgeResult<boolean>>;
     close(): Promise<BridgeResult<boolean>>;
@@ -114,6 +121,8 @@ export interface Prefs {
   alertSlowSpeed: boolean; slowSpeedPct: number; alertEeroUpdate: boolean; weeklySummary: boolean;
   /** Devices to announce arriving home / leaving. */
   watched: { mac: string; name: string }[];
+  /** Alert when one of these devices uses more than `gb` GB in a day (eero Plus). */
+  alertDeviceData: boolean; dataAlerts: { mac: string; name: string; gb: number }[];
   /** Monthly data allowance in GB (0 = off) and the day the billing month starts. */
   capGB: number; capResetDay: number;
   /** No network alerts between quietStart and quietEnd ("HH:MM"), except internet down if allowed. */
@@ -147,6 +156,11 @@ export interface WeeklySummary {
   newDevices: { mac: string; name: string; at: number }[]; newDeviceCount: number;
   eeros: { id: string; location: string; count: number; offlineMs: number }[];
 }
+
+/** One alert Zero+ raised. `quiet`: quiet hours held back the desktop notification. */
+export interface ZeroAlert { id: string; at: number; kind: string; title: string; body: string; page: string; quiet?: boolean }
+/** The alert history, newest first; `seenAt` is when the list was last looked at. */
+export interface AlertState { seenAt: number; items: ZeroAlert[] }
 
 export interface LocalBackup { notes?: Record<string, string>; outages?: Outage[]; speedLog?: SpeedLogEntry[] }
 export interface ErrorLogEntry { at: string; where?: string; message?: string; stack?: string }
@@ -190,8 +204,11 @@ const setCloud = (down: boolean) => {
 };
 export const isCloudDown = () => cloudDown;
 
-/** A timed pause: resume `paths` (PUT { paused: false }) at `until`. See lib/pauseTimers.ts. */
-export interface PauseTimer { kind: 'device' | 'profile'; key: string; name: string; paths: string[]; until: number; setAt: number }
+/**
+ * A timed pause: resume `paths` (PUT { paused: false }) at `until`. A 'guest' timer turns the guest
+ * network off instead (PUT { enabled: false }). See lib/pauseTimers.ts.
+ */
+export interface PauseTimer { kind: 'device' | 'profile' | 'guest'; key: string; name: string; paths: string[]; until: number; setAt: number }
 
 /**
  * Called after any successful pause or resume, so a timed pause for that device or profile ends
@@ -349,7 +366,8 @@ export const eero = {
   setNickname: (nid: string, label: string) => request('PUT', `${N(nid)}/label?labelType=specialMarket`, { label }, { form: true }),
 
   // ---- guest network (form bodies; password has its own path) ----
-  setGuestEnabled: (nid: string, enabled: boolean) => request('PUT', `${N(nid)}/guestnetwork`, { enabled }, { form: true }),
+  // Turning the guest network on or off by hand ends its timer (a timed "on" starts a new one after).
+  setGuestEnabled: (nid: string, enabled: boolean) => request('PUT', `${N(nid)}/guestnetwork`, { enabled }, { form: true }).then((r) => { pauseHook?.(`guest:${nid}`); return r; }),
   setGuestName: (nid: string, enabled: boolean, name: string) => request('PUT', `${N(nid)}/guestnetwork`, { enabled, name }, { form: true }),
   setGuestPassword: (nid: string, password: string | null) =>
     password === null ? request('DELETE', `${N(nid)}/guestnetwork/password`) : request('PUT', `${N(nid)}/guestnetwork/password`, { password }, { form: true }),

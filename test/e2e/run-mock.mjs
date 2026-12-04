@@ -152,6 +152,48 @@ try {
   const left = await c.run(`return (await window.meshdeck.pause.list()).data.length`);
   check('Timed pause: paused through eero, then resumed by the background process on time', puts.some((e) => e.body?.paused === true) && puts.some((e) => e.body?.paused === false) && left === 0, { tp, puts: puts.map((e) => [e.path, e.body]), left });
 
+  // 5b. Guest Wi-Fi timer (1.4.3): set from the Guest network page, switched off by the background
+  // process when it's up, and kept in the bell's alert history.
+  const nid = (await mockLog()).map((e) => /^\/2\.2\/networks\/(\d+)/.exec(e.path)?.[1]).find(Boolean);
+  const gt = await c.run(`${H}
+    await closeAll(); await nav('Guest network');
+    const sw = await until(() => document.querySelector('[aria-label="Guest network"]'));
+    if (sw.getAttribute('aria-checked') !== 'true') { sw.click(); await W(1500); }
+    const sel = await until(() => document.querySelector('select[aria-label="Turn the guest network off after a while"]'));
+    if (!sel) return { step: 'no timer picker' };
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, '1h'); sel.dispatchEvent(new Event('change', { bubbles: true })); await W(1500);
+    const t = (await window.meshdeck.pause.list()).data.find(x => x.kind === 'guest');
+    if (!t) return { step: 'no guest timer' };
+    await window.meshdeck.pause.set({ kind: t.kind, key: t.key, name: t.name, paths: t.paths, until: Date.now() + 2500 });
+    return { key: t.key, paths: t.paths };`);
+  await wait(7000);
+  const guestPuts = (await mockLog()).filter((e) => e.method === 'PUT' && e.path.endsWith('/guestnetwork'));
+  const gAfter = await c.run(`${H} await W(1500); return { timers: (await window.meshdeck.pause.list()).data.length, sub: document.querySelector('.page-header p')?.textContent, history: (await window.meshdeck.alerts.list()).data.items.map(a => a.kind + ': ' + a.title) };`);
+  check('Guest Wi‑Fi timer: the background process turns the guest network off on time', gt.key === `guest:${nid}` && guestPuts.some((e) => String(e.body?.enabled) === 'false') && gAfter.timers === 0, { gt, puts: guestPuts.map((e) => [e.path, e.body]), gAfter });
+  check('…the page shows it off without a refresh, and the alert is in the bell’s history', /Off, so guests/.test(gAfter.sub ?? '') && gAfter.history.includes('timer: Guest network is off'), gAfter);
+
+  // 5c. Per-device daily data alert (1.4.3): a device over its limit raises one alert, once a day.
+  const da = await c.run(`${H}
+    await closeAll();
+    const now = new Date(); const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const raw = await window.meshdeck.request('GET', '/2.2/networks/${nid}/data_usage/breakdown?start=' + encodeURIComponent(midnight.toISOString()) + '&end=' + encodeURIComponent(now.toISOString()));
+    const list = (raw?.data ?? raw)?.devices ?? [];
+    const top = list.filter(d => d.nickname).map(d => ({ name: d.nickname, bytes: (d.download || 0) + (d.upload || 0) })).sort((a, b) => b.bytes - a.bytes)[0];
+    if (!top || top.bytes < 1.5e9) return { step: 'no busy device', top };
+    await nav('Devices');
+    const row = await until(() => [...document.querySelectorAll('.dv-table tbody tr.clickable')].find(r => r.textContent.includes(top.name)));
+    if (!row) return { step: 'device not in the table', top, rows: [...document.querySelectorAll('.dv-table tbody tr.clickable')].slice(0, 5).map(r => r.textContent.slice(0, 60)) };
+    row.click(); await W(800);
+    const sel = document.querySelector('.drawer select[aria-label="Daily data alert"]');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, '1'); sel.dispatchEvent(new Event('change', { bubbles: true })); await W(1200);
+    await closeAll();
+    await window.meshdeck.app.checkNow(); await W(1000);
+    await window.meshdeck.app.checkNow(); await W(500); // a second check doesn't repeat it
+    const hits = (await window.meshdeck.alerts.list()).data.items.filter(a => a.kind === 'usage');
+    return { top: top.name, rules: (await window.meshdeck.app.getPrefs()).data.dataAlerts, hits: hits.map(a => a.title) };`);
+  check('Daily data alert: a device over its limit raises one alert, kept in the history', da.hits?.length === 1 && da.hits[0] === `${da.top} used over 1 GB today` && da.rules?.length === 1, da);
+  await c.run(`await window.meshdeck.app.setPrefs({ dataAlerts: [] }); return 1`);
+
   // 6. A 500-device network.
   await ctl('scale', { devices: 500 });
   const big = await c.run(`${H}

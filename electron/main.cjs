@@ -12,6 +12,7 @@ const { wakeOnLan } = require('./wol.cjs');
 const { signInWithAmazon, signInWithEeroWebsite } = require('./external-signin.cjs');
 const { setupCrashHandling } = require('./crash.cjs');
 const { PauseTimers } = require('./pause-timers.cjs');
+const { AlertLog } = require('./alert-log.cjs');
 
 // Data lives in %APPDATA%\Zero+. The app used to be called MeshDeck, so on first launch an old
 // "MeshDeck" folder is moved across (sign-in, preferences, alert state and signal history all
@@ -447,15 +448,23 @@ function fixShortcutAppId() {
   } catch { /* ignore */ }
 }
 
-// Timed pauses ("pause for an hour"): kept and resumed here, so they work with the window closed.
+const sendAll = (channel, payload) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload); };
+// Every alert Zero+ raises, for the bell's "From Zero+" tab (alerts.json).
+const alertLog = new AlertLog({ store, onChange: (state) => sendAll('alerts:changed', state) });
+const record = (entry) => { try { alertLog.add(entry); } catch (e) { console.warn('[alerts]', e?.message); } };
+
+// Timed pauses ("pause for an hour") and the guest Wi-Fi timer: kept and run here, so they work
+// with the window closed. What they announce goes into the alert history too.
 const pauseTimers = new PauseTimers({
-  client, store, notify,
-  onChange: (list) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('pause:changed', list); },
+  client, store,
+  notify: (title, body, page) => { record({ kind: 'timer', title, body, page }); notify(title, body, page); },
+  onChange: (list) => sendAll('pause:changed', list),
 });
 const deviceKey = (d) => `device:${String(d?.mac ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase()}`;
 const monitor = new Monitor({
-  client, store, notify, onStatus: setTrayStatus, onBattery: () => powerMonitor.isOnBatteryPower(),
+  client, store, notify, record, onStatus: setTrayStatus, onBattery: () => powerMonitor.isOnBatteryPower(),
   onDevices: (devices) => pauseTimers.observeDevices(devices, deviceKey),
+  onNetwork: (nid, net) => pauseTimers.observeGuest(nid, net?.guest_network?.enabled),
 });
 
 // ---------- Updater ----------
@@ -612,6 +621,10 @@ function registerIpc() {
   handle('pause:list', () => pauseTimers.list());
   handle('pause:set', (timer) => pauseTimers.set(timer));
   handle('pause:cancel', (key) => pauseTimers.cancel(String(key ?? '')));
+  // Alert history (the bell's "From Zero+" tab).
+  handle('alerts:list', () => alertLog.state());
+  handle('alerts:seen', () => alertLog.markSeen());
+  handle('alerts:clear', () => alertLog.clear());
   handle('app:notes', () => store.readJson('notes.json', {}));
   handle('app:setNote', (mac, text) => {
     const key = String(mac ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase();
@@ -640,7 +653,7 @@ function registerIpc() {
   });
   // Restore Zero+'s own history from a backup, merged with what's already here.
   handle('app:importLocal', (data) => store.importLocal(data));
-  handle('app:clearLocalData', () => { store.clearLocalData(); return true; });
+  handle('app:clearLocalData', () => { store.clearLocalData(); sendAll('alerts:changed', alertLog.reload()); return true; });
   handle('app:clearOutages', () => { store.clearOutages(); return true; });
   handle('app:testNotification', () => { notify('Zero+ alerts are on', 'This is how network alerts will look.', 'application'); return true; });
   handle('app:checkNow', async () => { await monitor.tick(); return true; });

@@ -66,6 +66,16 @@ contextBridge.exposeInMainWorld('meshdeck', {
       return () => ipcRenderer.removeListener('pause:changed', handler);
     },
   },
+  alerts: {
+    list: () => invoke('alerts:list'),
+    seen: () => invoke('alerts:seen'),
+    clear: () => invoke('alerts:clear'),
+    onChange: (cb) => {
+      const handler = (_e, state) => cb(state);
+      ipcRenderer.on('alerts:changed', handler);
+      return () => ipcRenderer.removeListener('alerts:changed', handler);
+    },
+  },
   quick: {
     openMain: (page) => invoke('quick:openMain', page),
     close: () => invoke('quick:close'),

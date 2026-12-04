@@ -2,6 +2,8 @@
 /**
  * Timed pause: "pause this device / profile for an hour". The page pauses it with eero as usual,
  * then hands Zero+'s background process a timer holding the exact request that resumes it.
+ * The guest Wi-Fi timer ("guest network on for 4 hours") works the same way: its timer turns the
+ * guest network off again.
  * Timers are saved (pauses.json), so they survive the window closing, Zero+ restarting and the
  * PC sleeping: anything overdue is resumed as soon as Zero+ can reach eero again.
  *
@@ -15,16 +17,20 @@ const MAX_AHEAD_MS = 7 * 24 * 3600_000; // a timed pause is at most a week
 const RETRY_MS = 60_000; // eero or the internet unreachable: try again in a minute
 const MAX_ARM_MS = 60 * 60_000; // re-check at least hourly (clock changes, long sleeps)
 const PATH_RE = /^\/2\.\d\/networks\/\d+\/(devices|profiles)\/[^/?#\s]{1,120}$/;
+const GUEST_RE = /^\/2\.\d\/networks\/\d+\/guestnetwork$/;
+const KINDS = new Set(['device', 'profile', 'guest']);
+/** Each kind may only ever touch its own kind of address. */
+const pathFits = (kind, p) => typeof p === 'string' && (kind === 'guest' ? GUEST_RE.test(p) : PATH_RE.test(p) && p.includes(kind === 'device' ? '/devices/' : '/profiles/'));
 // A device list fetched just before the pause can still say "not paused": ignore it for a while.
 const OBSERVE_GRACE_MS = 3 * 60_000;
 
 function clean(t, now) {
   if (!t || typeof t !== 'object') return null;
-  const kind = t.kind === 'device' || t.kind === 'profile' ? t.kind : null;
+  const kind = KINDS.has(t.kind) ? t.kind : null;
   const key = typeof t.key === 'string' && t.key.length <= 200 ? t.key : null;
   const name = typeof t.name === 'string' ? t.name.slice(0, 120) : '';
   const until = Number(t.until);
-  const paths = Array.isArray(t.paths) ? t.paths.filter((p) => typeof p === 'string' && PATH_RE.test(p)).slice(0, 3) : [];
+  const paths = Array.isArray(t.paths) ? t.paths.filter((p) => pathFits(kind, p)).slice(0, 3) : [];
   if (!kind || !key || !paths.length || !Number.isFinite(until) || until > now + MAX_AHEAD_MS) return null;
   return { kind, key, name, until, paths, setAt: Number(t.setAt) || now };
 }
@@ -91,6 +97,16 @@ class PauseTimers {
     if (next.length !== list.length) this.save(next);
   }
 
+  /** The guest network was turned off elsewhere (the eero app, or by hand): its timer has nothing left to do. */
+  observeGuest(nid, enabled) {
+    if (enabled !== false) return;
+    const key = `guest:${nid}`;
+    const list = this.list();
+    const settled = this.now() - OBSERVE_GRACE_MS;
+    const next = list.filter((t) => !(t.key === key && t.setAt < settled));
+    if (next.length !== list.length) this.save(next);
+  }
+
   /** Wake at the next due time (or within the hour). */
   arm(afterMs) {
     clearTimeout(this.timer);
@@ -119,7 +135,10 @@ class PauseTimers {
       const result = await this.resume(t);
       if (result === 'retry') { retry = true; continue; }
       done.add(t.key);
-      if (result === 'ok') resumed.push(t);
+      if (t.kind === 'guest') {
+        if (result === 'ok') this.notify?.('Guest network is off', `Its timer ended, so guests can’t join ${t.name || 'it'} until you turn it on again.`, 'guest');
+        else this.notify?.('Couldn’t turn off the guest network', 'eero didn’t accept it. Turn it off in Zero+ or the eero app.', 'guest');
+      } else if (result === 'ok') resumed.push(t);
       else this.notify?.(`Couldn’t resume ${t.name || 'a paused device'}`, 'eero didn’t accept it. Resume it in Zero+ or the eero app.', t.kind === 'profile' ? 'profiles' : 'devices');
     }
     if (done.size) {
@@ -135,9 +154,11 @@ class PauseTimers {
 
   /** 'ok', 'retry' (couldn't reach eero) or 'failed' (eero refused). */
   async resume(t) {
+    // A guest timer turns the guest network off (a form body, as the page sends it); the rest resume.
+    const change = t.kind === 'guest' ? { body: { enabled: false }, form: true } : { body: { paused: false } };
     for (const path of t.paths) {
       try {
-        await this.client.request('PUT', path, { body: { paused: false } });
+        await this.client.request('PUT', path, change);
         return 'ok';
       } catch (e) {
         if (e?.status === 404 || e?.status === 405) continue;
@@ -151,4 +172,4 @@ class PauseTimers {
   stop() { clearTimeout(this.timer); }
 }
 
-module.exports = { PauseTimers, clean, PATH_RE };
+module.exports = { PauseTimers, clean, PATH_RE, GUEST_RE };
