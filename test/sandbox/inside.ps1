@@ -14,7 +14,17 @@ $exe = "$env:LOCALAPPDATA\Programs\ZeroPlus\ZeroPlus.exe"
 $data = "$env:APPDATA\Zero+"
 $lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Zero+.lnk"
 $uninstallKey = { Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'Zero+' }
-function Install($file) { $p = Start-Process (Join-Path $in $file) -ArgumentList '/S' -PassThru; $p.WaitForExit(300000) | Out-Null; return $p.ExitCode }
+# Run a local copy (Windows can refuse to start programs straight from the shared folder) and log why if it fails.
+function Install($file) {
+  try {
+    $local = Join-Path $env:TEMP $file
+    Copy-Item (Join-Path $in $file) $local -Force -ErrorAction Stop
+    Unblock-File $local -ErrorAction SilentlyContinue
+    $p = Start-Process $local -ArgumentList '/S' -PassThru -ErrorAction Stop
+    $p.WaitForExit(300000) | Out-Null
+    return $p.ExitCode
+  } catch { Say "install error ($file): $($_.Exception.Message)"; return $null }
+}
 function StartApp { Start-Process $exe; $t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt 45) { $w = Get-Process ZeroPlus -ErrorAction SilentlyContinue | Where-Object MainWindowTitle; if ($w) { return $w }; Start-Sleep 1 }; return $null }
 function StopApp { Get-Process ZeroPlus -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3 }
 function Shot($name) {
@@ -25,7 +35,13 @@ function Shot($name) {
   $bmp.Save((Join-Path $out "$name.png")); $g.Dispose(); $bmp.Dispose()
 }
 
-Say "Sandbox: Windows $([Environment]::OSVersion.Version), testing new $($cfg.new) and previous $($cfg.previous)"
+# Newer Windows Sandbox images start with Smart App Control on, which blocks any unsigned program,
+# Zero+'s installer included ("An Application Control policy has blocked this file"). Most PCs have it
+# off (it can only be on for clean installs), so the test turns it off in this throwaway Windows only.
+$ci = 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy'
+$sac = (Get-ItemProperty $ci -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState
+if ($sac) { Set-ItemProperty $ci -Name VerifiedAndReputablePolicyState -Value 0 -Type DWord; & CiTool.exe --refresh --json | Out-Null; Start-Sleep 3 }
+Say "Sandbox: Windows $([Environment]::OSVersion.Version), testing new $($cfg.new) and previous $($cfg.previous) (Smart App Control was $(if ($sac -eq 1) { 'on, turned off' } elseif ($sac -eq 2) { 'evaluating, turned off' } else { 'off' }))"
 Check 'Clean machine: no Zero+ yet' (-not (Test-Path $exe) -and -not (Test-Path $data)) ''
 
 # 1. Fresh install of the new version.
