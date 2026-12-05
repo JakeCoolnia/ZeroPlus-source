@@ -84,6 +84,13 @@ export interface Bridge {
     clear(): Promise<BridgeResult<AlertState>>;
     onChange(cb: (state: AlertState) => void): () => void;
   };
+  /** An eeroOS update being followed (electron/update-watch.cjs). */
+  updateRun?: {
+    get(): Promise<BridgeResult<UpdateRun | null>>;
+    begin(nid: string): Promise<BridgeResult<UpdateRun | null>>;
+    dismiss(): Promise<BridgeResult<UpdateRun | null>>;
+    onChange(cb: (run: UpdateRun | null) => void): () => void;
+  };
   quick?: {
     openMain(page?: string): Promise<BridgeResult<boolean>>;
     close(): Promise<BridgeResult<boolean>>;
@@ -99,6 +106,13 @@ export interface Bridge {
   };
 }
 
+export type UpdatePhase = 'installing' | 'restarting' | 'updated' | 'stuck';
+export interface UpdateRun {
+  nid: string; source: 'zeroplus' | 'eero'; target: string | null; startedAt: number; expectedSecs: number;
+  past: { typical: number; min: number; max: number } | null;
+  eeros: { id: string; name: string; model: string; gateway: boolean; from: string | null; version?: string; phase: UpdatePhase; since: number }[];
+  unreachable: boolean; polledAt: number; finishedAt: number | null; result: 'done' | 'partial' | null; tookSecs: number | null;
+}
 export interface ApiLogEntry { id: number; time: string; method: string; path: string; status: number; ms: number; error: string | null }
 export interface AppInfo {
   name: string; version: string; packaged: boolean; electron: string; chrome: string; node: string; v8: string;
@@ -428,7 +442,7 @@ export const eero = {
   // ---- updates ----
   runUpdate: (nid: string) => request('POST', `${N(nid)}/updates`),
   setUpdateHour: (nid: string, hour: number) => request('POST', `${N(nid)}/updates/preferred_update_hour`, { preferred_update_hour: hour }),
-  releaseNotes: (manifestUrl: string) => (bridge ? unwrap(bridge.app.fetchPublic(manifestUrl)) : Promise.resolve(null)),
+  releaseNotes: async (manifestUrl: string) => (mode === 'demo' || !bridge ? (await import('./demo')).demoManifest() : unwrap(bridge.app.fetchPublic(manifestUrl))),
 
   // ---- admins ----
   createInvite: (nid: string) => request('POST', `${N(nid)}/invites`, { invite_role: 'admin' }),

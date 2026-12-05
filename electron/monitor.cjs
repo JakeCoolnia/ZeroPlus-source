@@ -23,6 +23,7 @@
  * Alerts respect the master switch, each alert's own switch, and quiet hours.
  */
 const { execFile } = require('child_process');
+const { highlights } = require('./eero-notes.cjs');
 const { weeklySummary, summaryLine, weekKey } = require('./summary.cjs');
 
 const POLL_MS = 2 * 60 * 1000;
@@ -117,11 +118,13 @@ function deviceBytes(raw) {
 }
 
 class Monitor {
-  constructor({ client, store, notify, onStatus, onBattery, onDevices, onNetwork, record }) {
+  constructor({ client, store, notify, onStatus, onBattery, onDevices, onNetwork, record, holdAlert, releaseNotes }) {
     this.client = client;
     this.store = store;
     this.notify = notify; // (title, body, page?) => void
     this.record = record; // ({ kind, title, body, page, quiet }) => void: the alert history
+    this.releaseNotes = releaseNotes; // (manifestUrl) => eero's release notes, for the update alert
+    this.holdAlert = holdAlert; // (kind) => true while an alert is expected, e.g. eeros restarting for an update
     this.onStatus = onStatus; // (problem: string | null) => void, for the tray icon
     this.onBattery = onBattery ?? (() => false); // () => boolean
     this.onDevices = onDevices; // (devices) => void, e.g. timed pauses that were resumed elsewhere
@@ -171,6 +174,7 @@ class Monitor {
   alert(kind, prefs, title, body, page) {
     const own = { internet: 'alertInternet', eero: 'alertEeroOffline', device: 'alertNewDevice', presence: 'alertPresence', cap: 'alertDataCap', slow: 'alertSlowSpeed', update: 'alertEeroUpdate', usage: 'alertDeviceData' }[kind];
     if (!prefs.alertsEnabled || (own && !prefs[own])) return false;
+    if (this.holdAlert?.(kind)) return false;
     const quiet = inQuietHours(prefs) && !(kind === 'internet' && prefs.quietAllowInternet);
     this.remember(kind, title, body, page, quiet);
     if (quiet) return false;
@@ -485,7 +489,10 @@ class Monitor {
     if (state.updateSeen === ver) return false;
     state.updateSeen = ver;
     if (first) return false; // a fresh install learns what's pending without an alert
-    return this.alert('update', prefs, 'eeroOS update ready', `eeroOS ${ver} is ready to install on ${netName}. Install it now or let eero do it overnight.`, 'updates');
+    // One line of what's new from eero's release notes, when there's more than "stability improvements".
+    const notes = u.manifest_resource && this.releaseNotes ? await this.releaseNotes(u.manifest_resource).catch(() => null) : null;
+    const news = highlights(notes?.target).find((l) => !/^(security, )?(performance|stability)/i.test(l));
+    return this.alert('update', prefs, 'eeroOS update ready', `eeroOS ${ver} is ready to install on ${netName}.${news ? ` New: ${news.replace(/\.?$/, '.')}` : ''} Install it now or let eero do it overnight.`, 'updates');
   }
 
   /**

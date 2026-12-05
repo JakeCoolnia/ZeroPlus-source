@@ -17,6 +17,18 @@ export const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'changed', 'fixed'];
 
 export const RELEASES: Release[] = [
   {
+    version: '1.4.4',
+    date: '2026-12-05',
+    headline: 'eeroOS update progress and what’s in each update',
+    changes: [
+      { kind: 'new', title: 'Update progress', detail: 'When an eeroOS update installs, Zero+ shows each eero downloading, restarting and coming back on the new version, with an overall bar and the time left based on how long your past updates took. It’s on the Updates page, the Overview and the tray quick view, and works for updates eero installs by itself overnight too.' },
+      { kind: 'new', title: 'Finished, or not', detail: 'Zero+ tells you when an update has finished on every eero, or which eero didn’t update, even with its window closed.' },
+      { kind: 'new', title: 'What’s in an update', detail: 'The Updates page shows eero’s notes for the new version with its download size, earlier versions and their notes, and your network’s own update history: when each update installed, whether it was automatic, and how long it took.' },
+      { kind: 'improved', title: 'Fewer false alarms during updates', detail: '“eero offline”, “internet down” and arrive/leave alerts wait while eeros restart for an update.' },
+      { kind: 'improved', title: 'Better update alert and install estimate', detail: 'The “eeroOS update ready” alert now says what’s new, and Install now tells you how long updates usually take on your network.' },
+    ],
+  },
+  {
     version: '1.4.3',
     date: '2026-12-04',
     headline: 'Guest Wi‑Fi timer, alert history and one-click bedtimes',

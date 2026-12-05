@@ -6,6 +6,25 @@
 import { ApiError } from './errors';
 
 const NID = '7105263';
+const DEMO_UPDATE_MS = 90_000; // a demo update takes a minute and a half (real ones about 10 minutes)
+let manifestUrl = 'https://eeroassets.com/demo/eeroos-release-notes.json';
+const PAST_UPDATES = [
+  { to: 'v7.6.1-12', from: 'v7.6.0-30', daysAgo: 32, secs: 512, type: 'automatic' },
+  { to: 'v7.6.0-30', from: 'v7.5.2-8', daysAgo: 61, secs: 547, type: 'automatic' },
+  { to: 'v7.5.2-8', from: 'v7.5.1-41', daysAgo: 95, secs: 611, type: 'manual' },
+  { to: 'v7.5.1-41', from: 'v7.5.0-77', daysAgo: 118, secs: 498, type: 'automatic' },
+  { to: 'v7.5.0-77', from: 'v7.4.3-9', daysAgo: 150, secs: 684, type: 'automatic' },
+];
+const SIZE_LINE = 'Update file size: up to 175 MB compressed (600 MB installed)';
+const DEMO_MANIFEST = {
+  target: { title: 'eeroOS 7.7.0', os_version: 'v7.7.0', release_date: '2026-11-28T00:00:00Z', features: ['Faster roaming between eeros for phones and laptops', 'Smarter Wi‑Fi 6E channel selection', 'Security, performance, and stability improvements', SIZE_LINE, 'Impact to memory and storage: N/A'] },
+  history: [
+    { title: 'eeroOS 7.7.0', os_version: 'v7.7.0', release_date: '2026-11-28T00:00:00Z', features: ['Faster roaming between eeros for phones and laptops', 'Smarter Wi‑Fi 6E channel selection', 'Security, performance, and stability improvements', SIZE_LINE, 'Impact to memory and storage: N/A'] },
+    { title: 'eeroOS 7.6.1', os_version: 'v7.6.1', release_date: '2026-10-30T00:00:00Z', features: ['Fixed devices occasionally dropping off 2.4 GHz', 'Performance and stability improvements', SIZE_LINE, 'Impact to memory and storage: N/A'] },
+    { title: 'eeroOS 7.6.0', os_version: 'v7.6.0', release_date: '2026-10-01T00:00:00Z', features: ['Added WPA3 support for more devices', 'Improved Thread network reliability', 'Performance and stability improvements', SIZE_LINE, 'Impact to memory and storage: N/A'] },
+    { title: 'eeroOS 7.5.2', os_version: 'v7.5.2', release_date: '2026-08-27T00:00:00Z', features: ['Fixed an industry-wide Linux security vulnerability', SIZE_LINE, 'Impact to memory and storage: N/A'] },
+  ],
+};
 const N = `/2.2/networks/${NID}`;
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60000).toISOString();
@@ -145,7 +164,7 @@ function seed() {
     dhcp: { mode: 'automatic', custom: { subnet_ip: '192.168.4.0', subnet_mask: '255.255.252.0', start_ip: '192.168.4.100', end_ip: '192.168.7.254' } },
     ipv6: { name_servers: { mode: 'automatic', custom: [] } },
   });
-  (network.updates as any).manifest_resource = null;
+  (network.updates as any).manifest_resource = manifestUrl;
   (network.updates as any).can_update_now = true;
   eeros.forEach((e: any, i) => {
     e.radio_channel_stats = {
@@ -172,10 +191,66 @@ function seed() {
     ],
     alerts: { 'device.new': true, 'network.updated': true, 'network.dataUsageReport': false, 'permissions.updates': true, 'port.security.blocked': true } as Record<string, boolean>,
     nextId: 100,
+    // An eeroOS update acted out over time (see stepUpdate), and each eero's update history.
+    updateRun: null as null | { start: number; dur: number; from: string; to: string; stuck: number | null; done: boolean },
+    updateStuck: null as number | null,
+    updateDurationMs: DEMO_UPDATE_MS,
+    fwHistory: Object.fromEntries(eeros.map((e: any, i: number) => [e.url.split('/').pop(), PAST_UPDATES.map((p) => ({
+      id: `fw-${i}-${p.to}`, timestamp: ago(p.daysAgo * 24 * 60), firmware_version: p.to, previous_version: p.from, status: 'completed', update_status: 'completed',
+      update_type: p.type, duration_seconds: p.secs + i * 23, outcome: 'Success', failure_reason: null, finished_at: ago(p.daysAgo * 24 * 60 - Math.round((p.secs + i * 23) / 60)),
+    }))])) as Record<string, any[]>,
   };
 }
 
 let S = seed();
+
+/** Demo clock: tests skip ahead with advanceDemoClock (the fake eero server does too). */
+let clockOffset = 0;
+export const demoClock = () => Date.now() + clockOffset;
+export function advanceDemoClock(ms: number) { clockOffset += Math.max(0, Number(ms) || 0); stepUpdate(); }
+/** Tests: make one eero (by index) fail to come back, set how long a demo update takes, and how long past ones took. */
+export function demoUpdateOptions(o: { stuck?: number | null; durationMs?: number; pastSecs?: number }) {
+  if ('stuck' in o) S.updateStuck = o.stuck ?? null;
+  if (o.durationMs) S.updateDurationMs = Math.max(1000, o.durationMs);
+  if (o.pastSecs) for (const list of Object.values(S.fwHistory)) for (const h of list) h.duration_seconds = Math.round(o.pastSecs);
+}
+export const demoManifest = () => clone(DEMO_MANIFEST);
+/** How long a demo update takes, in seconds (the estimate shown while one runs). */
+export const demoUpdateSecs = () => Math.round((S.updateDurationMs * 0.92) / 1000);
+/** The fake eero server serves the release notes itself, so it points the demo network at its own copy. */
+export function setDemoManifestUrl(url: string) { manifestUrl = url; (S.network.updates as any).manifest_resource = url; }
+
+/**
+ * An update in progress: every eero downloads and installs while still online, then each one
+ * restarts in turn (offline for a while) and comes back on the new version. A "stuck" eero
+ * goes offline and comes back on the old version much later, the way a failed update looks.
+ */
+function stepUpdate() {
+  const r = S.updateRun;
+  if (!r || r.done) return;
+  const t = (demoClock() - r.start) / r.dur;
+  const n = S.eeros.length;
+  S.eeros.forEach((e: any, i: number) => {
+    const off = 0.5 + i * 0.06, back = 0.78 + i * (0.14 / Math.max(1, n - 1));
+    const down = () => { e.status = 'red'; e.heartbeat_ok = false; e.state = 'OFFLINE'; };
+    const up = (ver: string) => { e.status = 'green'; e.heartbeat_ok = true; e.state = 'ONLINE'; e.os_version = ver; e.os = ver; };
+    if (r.stuck === i) { if (t >= 1.6) up(r.from); else if (t >= off) down(); return; }
+    if (t >= back) { if (e.os_version !== r.to) e.last_reboot = new Date(r.start + back * r.dur).toISOString(); up(r.to); }
+    else if (t >= off) down();
+  });
+  const allBack = S.eeros.every((_e: any, i: number) => t >= (i === r.stuck ? 1.6 : 0.78 + i * (0.14 / Math.max(1, n - 1))));
+  if (!allBack) return;
+  r.done = true;
+  const started = new Date(r.start).toISOString();
+  const stuckUrl = r.stuck != null ? S.eeros[r.stuck]?.url : null;
+  (S.network as any).updates = { ...S.network.updates, has_update: !!stuckUrl, last_user_update: { last_update_started: started, unresponsive_eeros: [], incomplete_eeros: stuckUrl ? [stuckUrl] : [] } };
+  S.eeros.forEach((e: any, i: number) => {
+    const ok = i !== r.stuck;
+    const secs = Math.round(((ok ? 0.78 + i * (0.14 / Math.max(1, n - 1)) : 1.6) * r.dur) / 1000);
+    S.fwHistory[e.url.split('/').pop()]?.unshift({ id: `fw-run-${r.start}-${i}`, timestamp: started, firmware_version: ok ? r.to : r.from, previous_version: r.from, status: ok ? 'completed' : 'failed', update_status: ok ? 'completed' : 'failed', update_type: 'manual', duration_seconds: secs, outcome: ok ? 'Success' : 'Failed', failure_reason: ok ? null : 'Device did not come back online', finished_at: new Date(r.start + secs * 1000).toISOString() });
+  });
+  if (!stuckUrl) S.notifications.unshift({ uuid: `n-up-${r.start}`, category: 'network.updated', title: 'Network Updated', body: `${S.network.name} is now running eeroOS ${r.to.split('-')[0]}.`, created_at: new Date(demoClock()).toISOString() });
+}
 export const resetDemo = () => { S = seed(); };
 
 /** Tests (fake eero server) only: change the demo network directly, e.g. take an eero offline. */
@@ -351,7 +426,7 @@ const routes: [string, RegExp, Handler][] = [
       { interface_number: 0, name: '2', port_status: 'DATA_CONNECTED', negotiated_speed: 'P1000', supported_speed: 'P1000', is_upstream: false, actions: [{ type: 'DISABLE_PORT' }] },
     ] },
   })],
-  ['GET', /^\/2\.2\/eeros\/\d+\/firmware_update\/history/, () => ({ data: [{ id: 'f1', firmware_version: 'v7.6.1-12', update_type: 'automatic', duration_seconds: 512, outcome: 'Success', status: 'completed', finished_at: ago(60 * 24 * 32) }] })],
+  ['GET', /^\/2\.2\/eeros\/(\d+)\/firmware_update\/history/, (m) => ({ data: (S.fwHistory[m[1]] ?? []).slice(0, 10), meta: { has_more: (S.fwHistory[m[1]] ?? []).length > 10 } })],
   ['POST', /^\/2\.2\/networks\/\d+\/profiles\/(\d+)\/schedules$/, (m, b) => { const p: any = S.profiles.find((x) => x.url.endsWith(`/${m[1]}`)); const s = { url: `${p.url}/schedules/${++S.nextId}`, ...b }; (p.schedule ??= []).push(s); return s; }],
   ['DELETE', /^\/2\.2\/networks\/\d+\/profiles\/(\d+)\/schedules\/(\d+)$/, (m) => { const p: any = S.profiles.find((x) => x.url.endsWith(`/${m[1]}`)) ?? (m[1] === '500' ? S.defaultProfile : null); if (!p) return {}; p.schedule = (p.schedule ?? []).filter((s: any) => !s.url.endsWith(`/${m[2]}`)); return {}; }],
 
@@ -390,9 +465,10 @@ const routes: [string, RegExp, Handler][] = [
   ['DELETE', /^\/2\.2\/networks\/\d+\/forwards\/(\d+)$/, (m) => { S.forwards = S.forwards.filter((f) => !f.url.endsWith(`/${m[1]}`)); return {}; }],
 
   ['POST', /^\/2\.2\/networks\/\d+\/updates$/, async () => {
-    await sleep(1200);
-    S.eeros.forEach((e) => (e.os_version = S.network.updates.target_firmware));
-    S.network.updates = { ...S.network.updates, has_update: false, last_update_started: new Date().toISOString() };
+    if (S.updateRun && !S.updateRun.done) return {};
+    const start = demoClock();
+    S.updateRun = { start, dur: S.updateDurationMs, from: S.eeros[0].os_version, to: S.network.updates.target_firmware, stuck: S.updateStuck, done: false };
+    S.network.updates = { ...S.network.updates, last_update_started: new Date(start).toISOString() };
     return {};
   }],
   ['POST', /^\/2\.2\/networks\/\d+\/updates\/preferred_update_hour$/, (_m, b) => { S.network.updates.preferred_update_hour = b.preferred_update_hour; return {}; }],
@@ -506,6 +582,7 @@ export function demoWeeklySummary() {
 
 export async function demoRequest(method: string, path: string, body?: any) {
   await sleep(180 + Math.random() * 220);
+  stepUpdate();
   for (const [m, re, fn] of routes) {
     if (m !== method.toUpperCase()) continue;
     const match = path.match(re);

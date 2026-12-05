@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { appApi, auth, bridge, eero, eeroMore, idFromUrl, list, setMode, getMode, withSharedData, type Prefs } from './lib/api';
 import { pauseTimers } from './lib/pauseTimers';
+import { finishedMessage, updateRun } from './lib/updateRun';
 import { clearCache, clearSavedData, invalidate, useQuery } from './lib/query';
 import { resetDemo } from './lib/demo';
 import { applyTheme, onSystemThemeChange } from './lib/theme';
@@ -165,6 +166,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     resetDemo();
     pauseTimers.resetDemo();
+    updateRun.resetDemo();
     clearCache();
     clearSavedData();
     resetNotes();
@@ -191,6 +193,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setMode('demo');
     setModeState('demo');
     resetDemo();
+    updateRun.resetDemo();
     clearCache();
     resetNotes();
     await loadAccount();
@@ -247,6 +250,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (fired && getMode() === 'live') void refreshAll();
     });
   }, [authState, nid, refreshAll]);
+
+  // An eeroOS update moving on (an eero restarting, coming back, the whole thing ending): show it
+  // on every page now. In demo mode the end is announced here (the desktop app sends a notification).
+  useEffect(() => {
+    if (authState !== 'signedIn' || !nid) return;
+    let last: string | null = null;
+    const off = updateRun.subscribe((r) => {
+      const sig = r ? `${r.finishedAt ?? ''}|${r.unreachable}|${r.eeros.map((e) => e.phase).join(',')}` : '';
+      if (last !== null && sig !== last && r) void refreshAll();
+      // A finished update adds a row to each eero's update history.
+      if (last !== null && r?.finishedAt && !last.startsWith(`${r.finishedAt}|`)) void invalidate(`fwhist:${nid}`);
+      last = sig;
+    });
+    const onDone = (ev: Event) => {
+      const r = (ev as CustomEvent).detail;
+      if (getMode() === 'demo' && r) { const m = finishedMessage(r); toast(`${m.title}. ${m.body}`, r.result === 'done' ? 'good' : 'bad'); }
+    };
+    window.addEventListener('zeroplus:update-finished', onDone);
+    return () => { off(); window.removeEventListener('zeroplus:update-finished', onDone); };
+  }, [authState, nid, refreshAll, toast]);
 
   const runSpeedtest = useCallback(async () => {
     if (!nid || speedRunning) return;

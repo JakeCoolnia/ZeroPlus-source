@@ -2,6 +2,19 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.4.4] - 2026-12-05
+
+### Added
+- 📈 **eeroOS update progress**: after **Install now**, or when eero starts an automatic overnight update (spotted from `last_update_started`), Zero+'s background process follows each eero (downloading and installing, restarting, back on the new version), checking every 10 seconds. An overall bar and time left use the median of this network's past update durations from eero's update history. Shown on the Updates page, as an Overview banner and in the tray quick view. It keeps going with the window closed and after sleep or a restart (`update-run.json`).
+- ✅ **Finished / didn't finish** notification (in the alert history too): "All 3 eeros are on 7.7.0. It took 9 min", or which eero didn't update, when eero lists it as incomplete or the update runs far past its usual time.
+- 📝 **What's in an update**: eero's release notes with the download size pulled out, **Earlier versions** with their notes, and an **Update history** card (date, from → to, automatic or by hand, time taken, eeros that didn't update) with how long updates usually take.
+
+### Changed
+- "eero offline", "internet down" and arrive/leave alerts are held while an update runs and for 5 minutes after.
+- The "eeroOS update ready" alert includes the first real change from eero's notes.
+- The Install now confirmation gives this network's usual update time.
+- Demo mode and the fake eero test server act out updates, including an eero that doesn't come back on the new version.
+
 ## [1.4.3] - 2026-12-04
 
 ### Added

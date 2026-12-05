@@ -6,12 +6,14 @@ const fs = require('fs');
 const dns = require('dns').promises;
 const store = require('./store.cjs');
 const { EeroClient } = require('./eero-client.cjs');
-const { Monitor, anyReachable, ping } = require('./monitor.cjs');
+const { Monitor, anyReachable, ping, inQuietHours } = require('./monitor.cjs');
 const { drawIcon, drawIco, drawDot } = require('./icon.cjs');
 const { wakeOnLan } = require('./wol.cjs');
 const { signInWithAmazon, signInWithEeroWebsite } = require('./external-signin.cjs');
 const { setupCrashHandling } = require('./crash.cjs');
 const { PauseTimers } = require('./pause-timers.cjs');
+const { UpdateWatch } = require('./update-watch.cjs');
+const { fetchNotes } = require('./eero-notes.cjs');
 const { AlertLog } = require('./alert-log.cjs');
 
 // Data lives in %APPDATA%\Zero+. The app used to be called MeshDeck, so on first launch an old
@@ -460,11 +462,27 @@ const pauseTimers = new PauseTimers({
   notify: (title, body, page) => { record({ kind: 'timer', title, body, page }); notify(title, body, page); },
   onChange: (list) => sendAll('pause:changed', list),
 });
+// eeroOS update progress: followed here, so it carries on with the window closed. Its "finished"
+// alert follows the eeroOS update alert's switch and quiet hours, like the monitor's alerts.
+const updateWatch = new UpdateWatch({
+  client, store,
+  notify: (kind, title, body, page) => {
+    const prefs = store.getPrefs();
+    if (!prefs.alertsEnabled || prefs.alertEeroUpdate === false) return;
+    const quiet = inQuietHours(prefs);
+    record({ kind, title, body, page, quiet });
+    if (!quiet) notify(title, body, page);
+  },
+  onChange: (state) => sendAll('updaterun:changed', state),
+});
 const deviceKey = (d) => `device:${String(d?.mac ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase()}`;
 const monitor = new Monitor({
   client, store, notify, record, onStatus: setTrayStatus, onBattery: () => powerMonitor.isOnBatteryPower(),
   onDevices: (devices) => pauseTimers.observeDevices(devices, deviceKey),
-  onNetwork: (nid, net) => pauseTimers.observeGuest(nid, net?.guest_network?.enabled),
+  onNetwork: (nid, net) => { pauseTimers.observeGuest(nid, net?.guest_network?.enabled); updateWatch.observe(nid, net?.updates); },
+  releaseNotes: (url) => fetchNotes(url, testApiBase()),
+  // While eeroOS updates, eeros restart and phones drop off Wi‑Fi: those alerts would all be false alarms.
+  holdAlert: (kind) => ['eero', 'internet', 'presence'].includes(kind) && updateWatch.holdsAlerts(),
 });
 
 // ---------- Updater ----------
@@ -625,6 +643,9 @@ function registerIpc() {
   handle('alerts:list', () => alertLog.state());
   handle('alerts:seen', () => alertLog.markSeen());
   handle('alerts:clear', () => alertLog.clear());
+  handle('updaterun:get', () => updateWatch.state());
+  handle('updaterun:begin', (nid) => updateWatch.begin({ nid, source: 'zeroplus' }));
+  handle('updaterun:dismiss', () => updateWatch.dismiss());
   handle('app:notes', () => store.readJson('notes.json', {}));
   handle('app:setNote', (mac, text) => {
     const key = String(mac ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase();
@@ -691,13 +712,8 @@ function registerIpc() {
     app.exit(0);
   });
   handle('app:netcheck', () => netcheck());
-  // eero's release notes live on a public CDN; only that host is allowed.
-  handle('app:fetchPublic', async (url) => {
-    if (typeof url !== 'string' || !/^https:\/\/eeroassets\.com\//i.test(url)) throw new Error('Only eero release notes can be fetched.');
-    const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
-    if (!res.ok) throw new Error(`Release notes unavailable (HTTP ${res.status}).`);
-    return res.json();
-  });
+  // eero's release notes live on a public CDN; only that host is allowed (electron/eero-notes.cjs).
+  handle('app:fetchPublic', (url) => fetchNotes(url, testApiBase()));
   handle('app:copy', (text) => {
     clipboard.writeText(String(text ?? ''));
     return true;
@@ -745,10 +761,11 @@ if (!app.requestSingleInstanceLock()) {
     app.on('before-quit', saveBounds);
     monitor.start();
     pauseTimers.fire(); // anything that came due while Zero+ was closed
+    updateWatch.resume(); // an eeroOS update that was running when Zero+ closed
     // Sleep and wake: check soon after waking (once Wi‑Fi has reconnected), and switch to a
     // slower check rhythm on battery.
     powerMonitor.on('suspend', () => monitor.pause());
-    powerMonitor.on('resume', () => { monitor.resume(15_000); setTimeout(() => pauseTimers.fire(), 15_000); });
+    powerMonitor.on('resume', () => { monitor.resume(15_000); setTimeout(() => { pauseTimers.fire(); updateWatch.resume(); }, 15_000); });
     powerMonitor.on('on-battery', () => monitor.reschedule());
     powerMonitor.on('on-ac', () => monitor.reschedule());
     app.on('activate', () => {

@@ -194,6 +194,47 @@ try {
   check('Daily data alert: a device over its limit raises one alert, kept in the history', da.hits?.length === 1 && da.hits[0] === `${da.top} used over 1 GB today` && da.rules?.length === 1, da);
   await c.run(`await window.meshdeck.app.setPrefs({ dataAlerts: [] }); return 1`);
 
+  // 5d. eeroOS update (1.4.4): eero's release notes (from its asset host), Install now, then the
+  // background process follows each eero, holds "eero offline" alerts while they restart, and says
+  // when it's done or that an eero didn't update. Past updates are made short so this runs in minutes.
+  await ctl('update', { stuck: 1, durationMs: 60_000, pastSecs: 65 });
+  const alertKinds = () => c.run(`return (await window.meshdeck.alerts.list()).data.items.map(a => ({ kind: a.kind, title: a.title, body: a.body }))`);
+  const eeroAlertsBefore = (await alertKinds()).filter((a) => a.kind === 'eero').length;
+  const runNow = () => c.run(`return (await window.meshdeck.updateRun.get()).data`);
+  const up1 = await c.run(`${H}
+    await closeAll(); await nav('Updates & admins');
+    await until(() => document.querySelector('.up-size'), 10000);
+    const r = { notes: [...document.querySelectorAll('.up-notes li')].slice(0, 3).map(l => l.textContent), size: document.querySelector('.up-size')?.textContent };
+    btn(/^Install now$/).click();
+    const m = await until(() => document.querySelector('.modal'), 3000);
+    r.confirm = m?.textContent; btn(/^Install now$/, m)?.click();
+    await until(() => document.querySelector('.up-run'), 10000);
+    r.card = document.querySelector('.up-run h2')?.textContent;
+    return r;`);
+  const started = await runNow();
+  check('eeroOS release notes come through eero’s asset host (here the fake server), size pulled out', /Faster roaming/.test(up1.notes?.[0] ?? '') && /Download: up to 175 MB/.test(up1.size ?? ''), up1);
+  check('Install now: the background process follows the update, estimating from past updates', up1.card === 'Updating to eeroOS 7.7.0' && started?.source === 'zeroplus' && started?.expectedSecs === 65 && started?.eeros?.length === 3 && !started.finishedAt, { up1, started });
+  await wait(40_000); // the eeros are restarting now
+  await c.run(`await window.meshdeck.app.checkNow(); return 1`);
+  await wait(3000);
+  const mid = await runNow();
+  const midAlerts = (await alertKinds()).filter((a) => a.kind === 'eero').length;
+  check('…eeros restarting are followed, and “eero offline” alerts wait', mid?.eeros?.some((e) => e.phase === 'restarting' || e.phase === 'updated') && !mid.finishedAt && midAlerts === eeroAlertsBefore, { mid: mid?.eeros?.map((e) => e.phase), midAlerts, eeroAlertsBefore });
+  let end1 = null;
+  for (let i = 0; i < 40 && !end1?.finishedAt; i++) { await wait(3000); end1 = await runNow(); }
+  const partialAlerts = await alertKinds();
+  const partialPage = await c.run(`${H} await until(() => document.querySelector('.up-run[data-update-run="partial"]'), 5000); return document.querySelector('.up-run')?.textContent`);
+  check('An eero that doesn’t come back on the new version: “didn’t finish”, naming it, in the bell’s history', end1?.result === 'partial' && end1.eeros.map((e) => e.phase).join() === 'updated,stuck,updated' && partialAlerts.some((a) => a.kind === 'update' && a.title === 'eeroOS update didn’t finish' && /Office didn’t update to 7\.7\.0/.test(a.body)) && /didn’t finish/.test(partialPage ?? ''), { end1, partial: partialAlerts.filter((a) => a.kind === 'update'), partialPage });
+  check('…and no “eero offline/back” alerts from the restarts', partialAlerts.filter((a) => a.kind === 'eero').length === eeroAlertsBefore, partialAlerts.filter((a) => a.kind === 'eero'));
+  await ctl('update', { stuck: null });
+  await c.run(`${H} btn(/^Dismiss$/, document.querySelector('.up-run'))?.click(); await W(1500);
+    btn(/^Install now$/)?.click(); const m = await until(() => document.querySelector('.modal'), 3000); btn(/^Install now$/, m)?.click(); await until(() => document.querySelector('.up-run'), 10000); return 1;`);
+  let end2 = null;
+  for (let i = 0; i < 40 && !end2?.finishedAt; i++) { await wait(3000); end2 = await runNow(); }
+  const doneAlert = (await alertKinds()).find((a) => a.kind === 'update' && a.title === 'eeroOS update finished');
+  check('Install again: every eero updates, and Zero+ says so once with the time it took', end2?.result === 'done' && /^All 3 eeros are on 7\.7\.0\. It took \d+ min\.$/.test(doneAlert?.body ?? ''), { end2, doneAlert });
+  await c.run(`await window.meshdeck.updateRun.dismiss(); return 1`);
+
   // 6. A 500-device network.
   await ctl('scale', { devices: 500 });
   const big = await c.run(`${H}

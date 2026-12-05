@@ -1,24 +1,58 @@
 import { useState } from 'react';
-import { CircleCheck, Clock, Crown, Download, Link2, Router, ShieldAlert, ShieldCheck, Sparkles, Trash2, UserPlus, UserRound, Users } from 'lucide-react';
+import { ChevronRight, CircleCheck, Clock, Crown, Download, HardDriveDownload, History, Link2, Router, ShieldAlert, ShieldCheck, Sparkles, Trash2, UserPlus, UserRound, Users } from 'lucide-react';
 import { useAction, useApp, useAdmins, useEeros, useGuard, useInvites, useNetwork, useUpdates } from '../../state';
 import { eero, eeroMore } from '../../lib/api';
 import { useQuery } from '../../lib/query';
 import { capable, hourLabel, timeAgo } from '../../lib/format';
 import { Badge, Button, Card, CopyButton, Empty, Field, Input, Meter, Modal, Notice, PageHeader, SettingRow, Skeleton, StatusDot, cx } from '../../components/ui';
 import { TypedConfirm } from './Account';
+import { UpdateProgressCard } from '../../components/UpdateProgress';
+import { minutesLabel, pastDurations, updateRun, useUpdateRun } from '../../lib/updateRun';
 
 const SEATS = 10;
 const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : null);
 const shortVer = (v?: string | null) => (v ? String(v).replace(/^v/, '').split('-')[0] : null);
 
-/** Release notes manifest: tolerant of { features: [...] } / { notes: [...] } / nested by language. */
-function noteLines(raw: any): { title: string | null; lines: string[]; date: string | null } {
-  if (!raw || typeof raw !== 'object') return { title: null, lines: [], date: null };
-  // eero's manifest: { target: { title, release_date, features: [...] }, history: [...] }
-  const root = raw.target ?? raw.release_notes ?? raw.notes ?? raw;
+interface Notes { title: string | null; lines: string[]; date: string | null; size: string | null; version: string | null }
+const SIZE_RE = /^update file size:\s*/i;
+const IMPACT_RE = /^impact to memory/i;
+/** One version's notes. eero lists the download size and memory impact among the changes; they're pulled out. */
+function entryNotes(root: any): Notes {
+  if (!root || typeof root !== 'object') return { title: null, lines: [], date: null, size: null, version: null };
   const arr = root.features ?? root.items ?? root.notes ?? root.highlights ?? root.changes ?? [];
-  const lines = (Array.isArray(arr) ? arr : []).map((x: any) => (typeof x === 'string' ? x : [x?.title, x?.description ?? x?.text ?? x?.body].filter(Boolean).join(': '))).filter(Boolean);
-  return { title: root.title ?? root.headline ?? null, lines, date: root.release_date ?? root.date ?? null };
+  const all: string[] = (Array.isArray(arr) ? arr : []).map((x: any) => (typeof x === 'string' ? x : [x?.title, x?.description ?? x?.text ?? x?.body].filter(Boolean).join(': '))).filter(Boolean).map((x: string) => x.trim());
+  const sizeLine = all.find((l) => SIZE_RE.test(l));
+  return {
+    title: root.title ?? root.headline ?? null,
+    lines: all.filter((l) => !SIZE_RE.test(l) && !IMPACT_RE.test(l)),
+    date: root.release_date ?? root.date ?? null,
+    size: sizeLine ? sizeLine.replace(SIZE_RE, '') : null,
+    version: root.os_version ?? null,
+  };
+}
+/** Release notes manifest: eero's is { target: {...}, history: [...] }; tolerant of other shapes. */
+function noteLines(raw: any): Notes & { earlier: Notes[] } {
+  if (!raw || typeof raw !== 'object') return { ...entryNotes(null), earlier: [] };
+  const target = entryNotes(raw.target ?? raw.release_notes ?? raw.notes ?? raw);
+  const earlier = (Array.isArray(raw.history) ? raw.history : []).map(entryNotes)
+    .filter((n: Notes) => n.lines.length && shortVer(n.version ?? n.title?.replace(/^\D+/, '')) !== shortVer(target.version ?? target.title?.replace(/^\D+/, '')));
+  return { ...target, earlier: earlier.slice(0, 8) };
+}
+
+interface PastUpdate { key: string; at: string; from: string | null; to: string | null; type: string | null; secs: number | null; eeros: number; failed: number }
+/** Each eero's own update history, folded into one row per network update. */
+function groupHistory(per: any[][]): PastUpdate[] {
+  const map = new Map<string, PastUpdate>();
+  for (const items of per) for (const h of items ?? []) {
+    if (!h?.timestamp) continue;
+    const key = `${String(h.timestamp).slice(0, 10)}|${shortVer(h.previous_version)}`;
+    const ok = (h.status ?? h.update_status) === 'completed' && !/fail/i.test(String(h.outcome ?? ''));
+    const g = map.get(key) ?? { key, at: h.timestamp, from: shortVer(h.previous_version), to: null, type: h.update_type ?? null, secs: null, eeros: 0, failed: 0 };
+    g.eeros++;
+    if (ok) { g.to = shortVer(h.firmware_version); g.secs = Math.max(g.secs ?? 0, Number(h.duration_seconds) || 0) || g.secs; } else g.failed++;
+    map.set(key, g);
+  }
+  return [...map.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
 
 /** Transfer or delete the network. Owner only, irreversible, typed confirmation. */
@@ -64,7 +98,7 @@ function OwnerDangerZone() {
 }
 
 export default function UpdatesAdmins() {
-  const { nid, account, mode } = useApp();
+  const { nid, account, mode, go } = useApp();
   const { data: u, loading } = useUpdates();
   const { data: eeros } = useEeros();
   const { data: admins } = useAdmins();
@@ -74,6 +108,14 @@ export default function UpdatesAdmins() {
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const notes = useQuery(u?.manifest_resource ? `notes:${mode}:${u.manifest_resource}` : null, () => eero.releaseNotes(u.manifest_resource));
   const rn = noteLines(notes.data);
+  const { run: upd, now } = useUpdateRun();
+  const myRun = upd && upd.nid === String(nid) ? upd : null;
+  const eeroKey = (eeros ?? []).map((e) => e.url).join(',');
+  const history = useQuery(eeros?.length ? `fwhist:${nid}:${mode}:${eeroKey}` : null, () => Promise.all(eeros!.map((e) => eero.firmwareHistory(e).catch(() => []))));
+  const pastRows = groupHistory(history.data ?? []);
+  // How long a whole update took is how long its slowest eero took.
+  const past = pastDurations(pastRows.filter((h) => !h.failed && h.secs).map((h) => ({ status: 'completed', duration_seconds: h.secs })));
+  const usually = past ? `about ${minutesLabel(past.typical)}` : 'about 10 minutes';
 
   const hasUpdate = !!u?.has_update;
   const scheduled = hasUpdate && u?.scheduled_update_time;
@@ -92,6 +134,7 @@ export default function UpdatesAdmins() {
 
       <div className="section-title"><Download size={14} />eeroOS updates</div>
       <div className="grid g-main">
+        {myRun ? <UpdateProgressCard run={myRun} now={now} onDismiss={() => { updateRun.dismiss().catch(() => {}); }} onEeros={() => go('eeros')} /> : (
         <section className={cx('card up-status', hasUpdate ? 'pending' : 'current')}>
           {loading || !u ? <div className="card-body"><Skeleton h={160} /></div> : (
             <>
@@ -107,8 +150,9 @@ export default function UpdatesAdmins() {
                 </div>
                 {hasUpdate && (
                   <Button variant="primary" icon={Download} loading={busy === 'update'} disabled={u.can_update_now === false} title={u.can_update_now === false ? 'eero isn’t ready to install yet' : undefined} onClick={async () => {
-                    if (await guard({ title: 'Install the update now?', body: 'Every eero downloads it and restarts together. Internet and Wi‑Fi drop for about 10 minutes.', confirmLabel: 'Install now', danger: true }))
-                      run('update', () => eero.runUpdate(nid!), 'Update started. Your eeros will restart when it’s ready.');
+                    if (await guard({ title: 'Install the update now?', body: `Every eero downloads it, then restarts. Internet and Wi‑Fi drop while they restart, and the whole update usually takes ${usually}${past && past.max - past.min > 120 ? ` on your network (past updates took ${minutesLabel(past.min).replace(' min', '')} to ${minutesLabel(past.max)})` : ''}. Zero+ shows its progress here.`, confirmLabel: 'Install now', danger: true })
+                      && await run('update', () => eero.runUpdate(nid!), 'Update started. Zero+ will follow it and tell you when it’s done.'))
+                      updateRun.begin(nid!).catch(() => {});
                   }}>Install now</Button>
                 )}
               </div>
@@ -143,6 +187,7 @@ export default function UpdatesAdmins() {
             </>
           )}
         </section>
+        )}
 
         <Card className="fill-top" title={rn.title ?? `What’s new${notesFor ? ` in ${notesFor}` : ''}`} icon={Sparkles} subtitle={rn.date ? `Released ${fmtDate(rn.date)}` : 'eero’s release notes'}>
           {notes.loading ? <Skeleton h={120} /> : rn.lines.length ? (
@@ -150,6 +195,45 @@ export default function UpdatesAdmins() {
               {rn.lines.slice(0, 8).map((l, i) => <li key={i}>{l}</li>)}
             </ul>
           ) : <span className="muted" style={{ fontSize: 13 }}>eero didn’t publish release notes for this version.</span>}
+          {rn.size && <div className="up-size"><HardDriveDownload size={13} /> Download: {rn.size}</div>}
+          {rn.earlier.length > 0 && (
+            <div className="up-earlier">
+              <b>Earlier versions</b>
+              {rn.earlier.map((n, i) => (
+                <details key={(n.title ?? '') + i}>
+                  <summary><ChevronRight size={13} />{n.title ?? n.version}<span>{fmtDate(n.date) ?? ''}</span></summary>
+                  <ul className="up-notes">{n.lines.slice(0, 8).map((l, j) => <li key={j}>{l}</li>)}</ul>
+                </details>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <div className="grid g-main mt-16">
+        <Card title="Update history" icon={History} subtitle={past ? `Your updates usually take about ${minutesLabel(past.typical)}` : 'Past eeroOS updates on this network'}>
+          {history.loading && !history.data ? <Skeleton h={120} /> : pastRows.length ? (
+            <div className="up-hist">
+              {pastRows.slice(0, 8).map((h) => (
+                <div key={h.key} className="up-hist-row">
+                  <div style={{ minWidth: 0 }}>
+                    <b className="ellipsis">{h.to ? `eeroOS ${h.to}` : 'Update attempt'}{h.from ? <span className="muted" style={{ fontWeight: 500 }}> from {h.from}</span> : null}</b>
+                    <span>{[fmtDate(h.at), h.type ? (h.type === 'manual' ? 'Installed by hand' : 'Automatic') : null].filter(Boolean).join(' · ')}</span>
+                  </div>
+                  <span className="up-hist-dur">{h.secs ? minutesLabel(h.secs) : '—'}</span>
+                  {h.failed ? <Badge tone="warn">{h.failed} of {h.eeros} didn’t update</Badge> : <Badge tone="good">Done</Badge>}
+                </div>
+              ))}
+            </div>
+          ) : <span className="muted" style={{ fontSize: 13 }}>eero hasn’t recorded any updates for this network yet.</span>}
+        </Card>
+        <Card title="How Zero+ follows an update" icon={Download}>
+          <ul className="up-notes">
+            <li>Each eero downloads and installs while it stays online, then restarts and comes back on the new version.</li>
+            <li>The time left is based on how long your past updates took.</li>
+            <li>Zero+ keeps following it with its window closed and tells you when it’s finished, or if an eero didn’t update.</li>
+            <li>“eero offline” and “internet down” alerts wait until the update is over.</li>
+          </ul>
         </Card>
       </div>
 

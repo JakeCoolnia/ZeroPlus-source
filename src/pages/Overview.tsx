@@ -8,8 +8,11 @@ import { DeviceIcon } from '../components/DeviceIcon';
 import { guestTimerKey, profileTimerKey, usePauseTimers } from '../lib/pauseTimers';
 import { GuestForSelect, GuestLeft, PauseLeft, guestTimed } from '../components/PauseFor';
 import { WeeklySummaryCard } from '../components/WeeklySummary';
+import { UpdateBanner } from '../components/UpdateProgress';
+import { updateRun, useUpdateRun } from '../lib/updateRun';
 
 export default function Overview() {
+  const upd = useUpdateRun();
   const { nid, go, speedtest, prefs } = useApp();
   const { data: net, loading } = useNetwork();
   const { data: eeros } = useEeros();
@@ -54,6 +57,8 @@ export default function Overview() {
           }}>Restart</Button>
         </>}
       />
+
+      {upd.run && upd.run.nid === String(nid) && <UpdateBanner run={upd.run} now={upd.now} onOpen={() => go('updates')} onDismiss={() => { updateRun.dismiss().catch(() => {}); }} />}
 
       <section className={cx('card ov-hero', !ispUp && 'down')}>
         <div className="ov-hero-status">

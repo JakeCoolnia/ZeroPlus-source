@@ -1,22 +1,21 @@
-## Guest Wi‑Fi timer, alert history and one-click bedtimes 📶
+## eeroOS update progress and what's in each update 📈
 
 ### ✨ New
-- 📶 **Guest Wi‑Fi timer.** Turn the guest network on for **1, 2, 4 or 8 hours or until 10 am**, from the **Overview**, **Guest network** settings or the **tray quick view**. Already on? Pick **Off after…**. Zero+ turns it off by itself when the time's up, even with its window closed or after a restart.
-- 🔔 **Alert history.** The bell has a new **From Zero+** tab listing every alert Zero+ has sent you, with the time, including ones held back during quiet hours. Click one to open its page.
-- 🌙 **One-click bedtime.** Add a school-night bedtime (**Sun–Thu, 9 pm – 7 am**) to a profile in one click, or pick weekend or every-night bedtimes in its **Schedules**.
-- 📊 **Daily data alert** (eero Plus). Choose a device in its panel and get an alert when it uses more than a set amount of data in a day.
+- 📈 **Update progress.** When an eeroOS update installs, Zero+ shows each eero **downloading, restarting and coming back on the new version**, with an overall bar and the **time left**, worked out from how long your past updates took. It's on the **Updates** page, the **Overview** and the **tray quick view**, and it works for the automatic updates eero installs overnight too.
+- ✅ **Finished, or not.** Zero+ tells you when an update has **finished on every eero**, or **which eero didn't update**, even with its window closed.
+- 📝 **What's in an update.** The Updates page shows eero's notes for the new version with its **download size**, **earlier versions** and their notes, and your network's own **update history**: when each update installed, whether it was automatic, and how long it took.
 
 ### 🚀 Improved
-- ⚡ When a timed pause or guest timer ends in the background, open pages show the change straight away.
-- 🧪 Every update now goes through automated tests, an overnight stress test, a clean Windows install test and speed and memory limits before it's released.
+- 🔕 "eero offline", "internet down" and arrive/leave alerts wait while your eeros restart for an update.
+- ⬆️ The "eeroOS update ready" alert now says what's new, and **Install now** tells you how long updates usually take on your network.
 
-Zero+ updates itself: if you already have it, this version downloads in the background and installs quietly the next time Zero+ restarts. New here? Download **ZeroPlus-Setup-1.4.3.exe** below.
+Zero+ updates itself: if you already have it, this version downloads in the background and installs quietly the next time Zero+ restarts. New here? Download **ZeroPlus-Setup-1.4.4.exe** below.
 
 ### 🔍 Check your download
-SHA-256 of `ZeroPlus-Setup-1.4.3.exe` (also shown next to the file below):
+SHA-256 of `ZeroPlus-Setup-1.4.4.exe` (also shown next to the file below):
 ```
-c34f87059692f87afb9d189c926f3254ab3ac6ae408eb55f0b5dca58e7729484
+8ee04caae6ccfb8fd01df554ad427689a456cb2aeeac81b177cb626a743a56e4
 ```
-In PowerShell, in the folder you downloaded to, run `Get-FileHash .\ZeroPlus-Setup-1.4.3.exe -Algorithm SHA256` and check it matches. If it doesn't, don't run the file. More in [Privacy and security](https://github.com/JakeCoolnia/ZeroPlus#️-privacy-and-security).
+In PowerShell, in the folder you downloaded to, run `Get-FileHash .\ZeroPlus-Setup-1.4.4.exe -Algorithm SHA256` and check it matches. If it doesn't, don't run the file. More in [Privacy and security](https://github.com/JakeCoolnia/ZeroPlus#️-privacy-and-security).
 
 > Zero+ is an unofficial app and isn't made, endorsed or supported by eero or Amazon. It comes with no warranty.

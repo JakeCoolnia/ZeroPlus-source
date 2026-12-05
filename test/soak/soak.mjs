@@ -114,7 +114,16 @@ const actions = [
   async () => { const p = await mainWindow(); if (!p) return; await evalIn(p, `${H} document.querySelector('.topbar button[title^="Notifications"]')?.click(); await W(800);
       [...document.querySelectorAll('.drawer [role=tab]')].find(t => /From Zero/.test(t.textContent))?.click(); await W(2000);
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await W(400); window.close(); return 1;`); note('opened the bell on the From Zero+ tab'); },
+  async () => {
+    // An eeroOS update followed by the background process with the window closed (every other one has an eero that doesn't update).
+    updates++;
+    await ctl('update', { stuck: updates % 2 ? null : 1, durationMs: 120_000, pastSecs: 100 });
+    const p = await mainWindow(); if (!p) return;
+    await evalIn(p, `await window.meshdeck.updateRun.dismiss(); await window.meshdeck.request('POST', '/2.2/networks/7105263/updates'); await window.meshdeck.updateRun.begin('7105263'); window.close(); return 1;`);
+    note(`eeroOS update started (${updates % 2 ? 'all eeros update' : 'one eero doesn’t'}); followed with the window closed`);
+  },
 ];
+let updates = 0;
 
 const start = Date.now();
 let ok = true;

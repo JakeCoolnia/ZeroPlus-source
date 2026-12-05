@@ -7,6 +7,8 @@ import { Toggle, cx } from './components/ui';
 import { BrandMark } from './components/BrandMark';
 import { guestTarget, guestTimerKey, guestUntil, pauseTimers, profileTarget, profileTimerKey, remainingLabel, untilFor, usePauseTimers } from './lib/pauseTimers';
 import { GuestForSelect, PauseForSelect, guestLeftLabel } from './components/PauseFor';
+import { UpdateQuickRow } from './components/UpdateProgress';
+import { useUpdateRun } from './lib/updateRun';
 
 /**
  * The tray quick view: a small pop-up by the tray icon (see main.cjs toggleQuickView) with the
@@ -58,6 +60,7 @@ export default function QuickView() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const timers = usePauseTimers();
+  const upd = useUpdateRun();
   const [speedRunning, setSpeedRunning] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const loadSeq = useRef(0);
@@ -239,6 +242,8 @@ export default function QuickView() {
                 <small>{data.internetUp ? (data.isp ? `Through ${data.isp}` : 'Everything looks fine') : 'Your eero can’t reach the internet'}</small>
               </span>
             </button>
+
+            {upd.run && upd.run.nid === String(nid) && <UpdateQuickRow run={upd.run} now={upd.now} onOpen={() => openMain('updates')} />}
 
             <div className="quick-tiles">
               <button className={cx('quick-tile', data.offlineEeros.length > 0 && 'bad')} onClick={() => openMain('eeros')}>

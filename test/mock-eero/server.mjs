@@ -77,11 +77,16 @@ export async function startMockEero({ port = 0, latencyMs = 20 } = {}) {
         demo.demoMutate((s) => { const e = s.eeros[Number(body.index) || 0]; if (e) { e.status = body.online === false ? 'red' : 'green'; e.connected = body.online !== false; } });
         return send(res, 200, { ok: true });
       }
+      if (what === 'clock') { demo.advanceDemoClock(Number(body.advanceMs) || 0); return send(res, 200, { now: demo.demoClock() }); }
+      if (what === 'update') { demo.demoUpdateOptions({ ...('stuck' in body ? { stuck: body.stuck === null || body.stuck === '' ? null : Number(body.stuck) } : {}), ...(body.durationMs ? { durationMs: Number(body.durationMs) } : {}), ...(body.pastSecs ? { pastSecs: Number(body.pastSecs) } : {}) }); return send(res, 200, { ok: true }); }
       if (what === 'log') return send(res, 200, log);
       if (what === 'state') return send(res, 200, { sessions: sessions.size, pending: pending.size, fault });
       if (what === 'reset') { demo.resetDemo(); fault = { mode: 'none', count: 0, ms: 0 }; log.length = 0; pending = new Set(); sessions = new Set(); return send(res, 200, { ok: true }); }
       return send(res, 404, { error: 'unknown control' });
     }
+
+    // eero's release notes live on a public asset host: no sign-in needed.
+    if (req.method === 'GET' && url.pathname === '/__assets/eeroos-release-notes.json') return send(res, 200, demo.demoManifest());
 
     log.push(entry);
     if (log.length > 5000) log.splice(0, 1000);
@@ -141,6 +146,7 @@ export async function startMockEero({ port = 0, latencyMs = 20 } = {}) {
   });
   await new Promise((r) => server.listen(port, '127.0.0.1', r));
   const actual = server.address().port;
+  demo.setDemoManifestUrl(`http://127.0.0.1:${actual}/__assets/eeroos-release-notes.json`);
   return {
     url: `http://127.0.0.1:${actual}`,
     port: actual,
