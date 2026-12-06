@@ -43,7 +43,7 @@ This type-checks, builds the page into `dist/`, and packages everything with ele
 
 - The installer lets you pick the folder, and adds Start menu and desktop shortcuts named **Zero+** (the program file is `ZeroPlus.exe`).
 - Your sign-in and settings live in `%APPDATA%\Zero+` and survive reinstalls and uninstalls.
-- The installer isn’t code-signed, so Windows SmartScreen shows “Windows protected your PC” the first time. Choose **More info → Run anyway**, or sign it with a code-signing certificate (`CSC_LINK` / `CSC_KEY_PASSWORD`).
+- The installer isn’t code-signed, so Windows SmartScreen shows “Windows protected your PC” the first time. Choose **More info → Run anyway**, or sign it with a code-signing certificate (`CSC_LINK` / `CSC_KEY_PASSWORD`). Smart App Control (Windows 11) blocks unsigned apps outright, with no Run anyway option; only code signing gets past it.
 - To ship a new version, raise `version` in `package.json` and build again. Running the new installer updates the installed app in place.
 
 ## Release an update

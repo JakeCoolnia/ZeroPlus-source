@@ -63,7 +63,7 @@
 ## 💻 Get started
 
 1. ⬇️ Download **`ZeroPlus-Setup-x.y.z.exe`** from the [latest release](https://github.com/JakeCoolnia/ZeroPlus/releases/latest).
-2. ▶️ Run it. The installer isn't code-signed yet, so Windows SmartScreen may say **"Windows protected your PC"**. Click **More info → Run anyway**.
+2. ▶️ Run it. The installer isn't code-signed yet, so Windows SmartScreen may say **"Windows protected your PC"**. Click **More info → Run anyway**. If Windows says **"Smart App Control blocked an app"** instead, see [the FAQ](#smart-app-control).
 3. 📁 Choose where to install (no admin rights needed). Zero+ adds Start menu and desktop shortcuts.
 4. 🔑 Sign in with the email or mobile number on your eero account, or with **Sign in with Amazon** if your eero account is linked to Amazon.
 
@@ -481,6 +481,18 @@ No. Zero+ is an independent app. See the notice below.
 <summary><b>Why does Windows warn me when I install it?</b></summary>
 
 New apps that aren't code-signed show a SmartScreen warning until enough people have installed them. Click **More info → Run anyway**.
+</details>
+
+<details id="smart-app-control">
+<summary><b>Windows says "Smart App Control blocked an app". What can I do?</b></summary>
+
+**Smart App Control** is a Windows 11 setting that blocks any app that isn't code-signed, and unlike the SmartScreen warning it has no **Run anyway** button. Zero+ isn't code-signed yet, so while it's on, Windows won't run the installer or Zero+ itself.
+
+It's only ever on for PCs that started with a fresh install of Windows 11, and most PCs turn it off by themselves after a trial period. To check, open **Windows Security → App & browser control → Smart App Control settings**.
+
+The only way to install Zero+ on that PC is to turn Smart App Control **Off**. Think about it first: it's a security feature, and on some versions of Windows you can't turn it back on without reinstalling Windows. Code-signing Zero+ would fix this for good.
+
+If Zero+ is already installed and working, Smart App Control isn't on for your PC, and updates keep working as normal.
 </details>
 
 <details>
