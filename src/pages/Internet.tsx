@@ -98,12 +98,12 @@ export default function Internet() {
       <div className="grid g-2">
         <Card title="Download history" icon={ArrowDown} subtitle="Speed test results, last 90 days, Mbps">
           {histLoading ? <Skeleton h={180} /> : rows.length ? (
-            <LineChart data={rows.map((r) => ({ x: r.date, y: r.down }))} xLabel={shortDate} unit="Mbps" color="var(--series-1)" />
+            <LineChart label="Download speed" data={rows.map((r) => ({ x: r.date, y: r.down }))} xLabel={shortDate} unit="Mbps" color="var(--series-1)" />
           ) : <div className="chart-empty">{histErr ? 'Speed history isn’t available for this network.' : 'Run a speed test to start a history.'}</div>}
         </Card>
         <Card title="Upload history" icon={ArrowUp} subtitle="Speed test results, last 90 days, Mbps">
           {histLoading ? <Skeleton h={180} /> : rows.length ? (
-            <LineChart data={rows.map((r) => ({ x: r.date, y: r.up }))} xLabel={shortDate} unit="Mbps" color="var(--series-1)" />
+            <LineChart label="Upload speed" data={rows.map((r) => ({ x: r.date, y: r.up }))} xLabel={shortDate} unit="Mbps" color="var(--series-1)" />
           ) : <div className="chart-empty">{histErr ? 'Speed history isn’t available for this network.' : 'Run a speed test to start a history.'}</div>}
         </Card>
       </div>

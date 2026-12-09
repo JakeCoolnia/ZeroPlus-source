@@ -39,7 +39,7 @@ export function UpdateProgressCard({ run, now, onDismiss, onEeros }: { run: Upda
           <h2>{headline(run)}</h2>
           <p className="muted">{msg ? msg.body : [
             `Started ${clock(run.startedAt)}${run.source === 'eero' ? ' by eero (automatic update)' : ''}`,
-            `expected to take about ${minutesLabel(run.expectedSecs || typical || 600)}`,
+            `expected to take about ${minutesLabel(run.expectedSecs || typical || 600)}${run.demo ? ' (sped up for the demo)' : ''}`,
           ].join(' · ')}</p>
         </div>
         {finished && run.result === 'partial' && <Button variant="primary" onClick={onEeros}>Go to eeros</Button>}

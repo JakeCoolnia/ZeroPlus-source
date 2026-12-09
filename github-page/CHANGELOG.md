@@ -2,6 +2,24 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.4.5] - 2026-12-09
+
+### Changed
+- ♿ **Accessibility**: icon-only buttons are named by their tooltip, drop-downs by their setting's title, charts get a spoken summary (range and latest value) and signal meters say "Signal: 3 of 4 bars". Small grey text meets WCAG AA contrast (4.5:1) in the dark, OLED and light themes. An axe-core check of every page, overlay and the quick view now runs with the end-to-end tests.
+- The tray quick view is taller (670 px, still capped to the screen), so it rarely scrolls.
+- "Who's home" on the Overview is a one-line tip until a phone is watched, instead of an empty card.
+- Demo mode says its eeroOS update is sped up, so the estimate matches the demo history.
+- Electron 45.6.1 (Chromium security fixes), Vite 8.4.1 and other build tools updated.
+
+### Security
+- The installed app exits if it's started with `--remote-debugging-port`, `--remote-debugging-pipe` or `--remote-debugging-address`, which would let another program on the PC drive it. Test copies (their own `ZEROPLUS_DATA_DIR`) and development builds still allow them.
+
+### Fixed
+- Panels opened with the mouse (such as a device's panel) no longer show the keyboard focus outline on their first control.
+
+### Internal
+- `electron/main.cjs` split into `quick-view.cjs`, `updater.cjs` and `netcheck.cjs`; the troubleshooting guides moved to `troubleshooting-guides.tsx`. No lint warnings.
+
 ## [1.4.4] - 2026-12-05
 
 ### Added

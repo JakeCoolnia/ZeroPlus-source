@@ -14,6 +14,7 @@ import { updateRun, useUpdateRun } from '../lib/updateRun';
 export default function Overview() {
   const upd = useUpdateRun();
   const { nid, go, speedtest, prefs } = useApp();
+  const watching = (prefs.watched ?? []).length > 0;
   const { data: net, loading } = useNetwork();
   const { data: eeros } = useEeros();
   const { data: devices } = useDevices();
@@ -151,8 +152,9 @@ export default function Overview() {
         </Card>
       </div>
 
-      <div className="grid g-2 mt-16">
-        <WhosHome devices={devices} byMac={stats.byMac} />
+      {!watching && <WhosHomeHint />}
+      <div className={cx('grid mt-16', watching && 'g-2')}>
+        {watching && <WhosHome devices={devices} byMac={stats.byMac} />}
         <Card title="Profiles" icon={Users} subtitle="Pause the internet for a group of devices"
           actions={<Button size="sm" variant="ghost" onClick={() => go('profiles')}>Manage</Button>}>
           {!profiles ? <Skeleton h={60} /> : profiles.length === 0 ? (
@@ -222,6 +224,18 @@ function Tile({ icon: Icon, label, value, sub, tone, onClick }: { icon: LucideIc
 }
 
 /** Watched devices (Devices → a device → Watch) and whether each is home right now. */
+/** Until a phone is watched, "Who's home" is a one-line tip instead of an empty card. */
+function WhosHomeHint() {
+  const { go } = useApp();
+  return (
+    <div className="ov-hint mt-16">
+      <span className="ov-empty-icon"><Home size={16} /></span>
+      <span><b>Who’s home:</b> turn on <b>Watch this device</b> for a phone, and Zero+ shows here who’s home and alerts you when they arrive or leave.</span>
+      <Button size="sm" variant="ghost" onClick={() => go('devices')}>Choose devices</Button>
+    </div>
+  );
+}
+
 function WhosHome({ devices, byMac }: { devices?: any[]; byMac: Map<string, any> }) {
   const { prefs, go } = useApp();
   const watched = prefs.watched ?? [];
@@ -231,14 +245,9 @@ function WhosHome({ devices, byMac }: { devices?: any[]; byMac: Map<string, any>
   }).sort((a, b) => Number(b.home) - Number(a.home));
   const homeCount = rows.filter((r) => r.home).length;
   return (
-    <Card title="Who’s home" icon={Home} subtitle={watched.length ? `${homeCount} of ${watched.length} home` : 'Arrivals and departures'}
-      actions={<Button size="sm" variant="ghost" onClick={() => go('devices')}>{watched.length ? 'Manage' : 'Choose devices'}</Button>}>
-      {!watched.length ? (
-        <div className="ov-empty">
-          <span className="ov-empty-icon"><Home size={18} /></span>
-          <span>Turn on <b>Watch this device</b> for a phone on the Devices page. Zero+ shows here who’s home and alerts you when they arrive or leave.</span>
-        </div>
-      ) : !devices ? <Skeleton h={60} /> : (
+    <Card title="Who’s home" icon={Home} subtitle={`${homeCount} of ${watched.length} home`}
+      actions={<Button size="sm" variant="ghost" onClick={() => go('devices')}>Manage</Button>}>
+      {!devices ? <Skeleton h={60} /> : (
         <div className="ov-list">
           {rows.map(({ w, d, home }) => (
             <div key={w.mac} className={cx('ov-list-row', !home && 'away')}>

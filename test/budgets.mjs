@@ -35,7 +35,8 @@ if (existsSync(installer)) got.installerMB = Math.round(statSync(installer).size
 const data = mkdtempSync(path.join(os.tmpdir(), 'zeroplus-budget-'));
 const env = { ...process.env, ZEROPLUS_DATA_DIR: data, ZEROPLUS_FREE_WINDOW_MS: '5000' };
 delete env.VITE_DEV_SERVER_URL;
-const exe = packaged ? path.join(root, 'release', 'win-unpacked', 'ZeroPlus.exe') : createRequire(import.meta.url)('electron');
+// ZEROPLUS_BUDGET_EXE measures another build the same way (e.g. the installed previous version).
+const exe = process.env.ZEROPLUS_BUDGET_EXE || (packaged ? path.join(root, 'release', 'win-unpacked', 'ZeroPlus.exe') : createRequire(import.meta.url)('electron'));
 const procs = () => {
   // The main process has the debugging port; its helper processes carry the data folder.
   const dataRe = path.basename(data).replace(/[^a-zA-Z0-9_-]/g, '.');

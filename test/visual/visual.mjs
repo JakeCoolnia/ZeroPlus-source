@@ -30,7 +30,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const data = mkdtempSync(path.join(os.tmpdir(), 'zeroplus-visual-'));
 const env = { ...process.env, ZEROPLUS_DATA_DIR: data };
 delete env.VITE_DEV_SERVER_URL;
-const app = spawn(createRequire(import.meta.url)('electron'), ['.', `--remote-debugging-port=${PORT}`], { cwd: root, env, stdio: 'ignore' });
+// Keep drawing even when another window covers this one (test copies only).
+const app = spawn(createRequire(import.meta.url)('electron'), ['.', `--remote-debugging-port=${PORT}`, '--disable-features=CalculateNativeWinOcclusion'], { cwd: root, env, stdio: 'ignore' });
 
 let target;
 for (let i = 0; i < 60 && !target; i++) {

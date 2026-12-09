@@ -86,7 +86,7 @@ export function DataCapCard() {
           {(usage.data?.points.length ?? 0) > 1 && (
             <div className="mt-16">
               <div className="row-between" style={{ marginBottom: 6 }}><span className="muted" style={{ fontSize: 12.5 }}>Per day</span><Legend items={[{ name: 'Download', color: 'var(--series-1)' }, { name: 'Upload', color: 'var(--series-2)' }]} /></div>
-              <StackedBars height={150} data={usage.data!.points.map((p) => ({ x: p.time, values: [p.download, p.upload] }))}
+              <StackedBars label="Data used this month" height={150} data={usage.data!.points.map((p) => ({ x: p.time, values: [p.download, p.upload] }))}
                 series={[{ name: 'Download', color: 'var(--series-1)' }, { name: 'Upload', color: 'var(--series-2)' }]}
                 format={(v) => fmtBytes(v)}
                 xLabel={(x, i) => (i === -1 ? new Date(x).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : i % 5 === 0 ? new Date(x).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : null)} />

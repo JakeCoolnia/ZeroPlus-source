@@ -17,6 +17,18 @@ export const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'changed', 'fixed'];
 
 export const RELEASES: Release[] = [
   {
+    version: '1.4.5',
+    date: '2026-12-09',
+    headline: 'Easier to read, easier to use with a screen reader, and safer',
+    changes: [
+      { kind: 'improved', title: 'Works better with screen readers', detail: 'Every button, drop-down, chart and signal meter now has a name that screen readers read out, and small grey text is easier to read in the light and dark themes.' },
+      { kind: 'improved', title: 'Taller quick view', detail: 'The tray quick view fits everything without scrolling on most screens.' },
+      { kind: 'improved', title: 'Tidier Overview', detail: 'Until you watch a phone, “Who’s home” is a one-line tip instead of an empty card.' },
+      { kind: 'improved', title: 'Security updates', detail: 'Built on the latest Electron 45 with Chromium security fixes. The installed app also refuses to start with remote debugging switches, so no other program on your PC can take control of it.' },
+      { kind: 'fixed', title: 'No stray outline', detail: 'Opening a panel with the mouse no longer draws the keyboard focus outline inside it.' },
+    ],
+  },
+  {
     version: '1.4.4',
     date: '2026-12-05',
     headline: 'eeroOS update progress and what’s in each update',

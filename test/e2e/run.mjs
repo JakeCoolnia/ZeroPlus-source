@@ -19,7 +19,15 @@ mkdirSync(shots, { recursive: true });
 
 const env = { ...process.env, ZEROPLUS_DATA_DIR: data };
 delete env.VITE_DEV_SERVER_URL;
-const app = spawn(electronPath, ['.', `--remote-debugging-port=${PORT}`], { cwd: root, env, stdio: 'ignore' });
+// Keep drawing when another window covers this one: a covered Chromium window stops drawing,
+// slows its timers to about once a minute and keeps removed animated elements until it draws
+// again, which made long runs slow and look like a leak. Test copies only.
+const KEEP_DRAWING = '--disable-features=CalculateNativeWinOcclusion';
+const app = spawn(electronPath, ['.', `--remote-debugging-port=${PORT}`, KEEP_DRAWING], { cwd: root, env, stdio: 'ignore' });
+// If the test copy disappears mid-run (another program stopping electron.exe, or a crash), say so.
+let stopping = false;
+app.on('exit', (code, signal) => { if (!stopping) console.error(`
+!!! The Zero+ test copy exited at ${new Date().toLocaleTimeString()} (code ${code}, signal ${signal}).`); });
 
 async function waitForPage(ms = 30_000) {
   const until = Date.now() + ms;
@@ -51,11 +59,13 @@ try {
   failed += run('timed-pause.mjs') ? 1 : 0;
   failed += run('release-1-4-3.mjs') ? 1 : 0;
   failed += run('release-1-4-4.mjs') ? 1 : 0;
+  failed += run('accessibility.mjs') ? 1 : 0;
   failed += run('crash-recovery.mjs', data) ? 1 : 0; // last: it crashes processes on purpose
 } catch (e) {
   console.error(e.message);
   failed++;
 } finally {
+  stopping = true;
   app.kill();
   await new Promise((r) => setTimeout(r, 1500));
   try { rmSync(data, { recursive: true, force: true }); } catch { /* still in use */ }

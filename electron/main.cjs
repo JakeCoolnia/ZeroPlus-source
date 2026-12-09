@@ -3,7 +3,6 @@ const { app, BrowserWindow, ipcMain, shell, nativeTheme, clipboard, Tray, Menu, 
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
-const dns = require('dns').promises;
 const store = require('./store.cjs');
 const { EeroClient } = require('./eero-client.cjs');
 const { Monitor, anyReachable, ping, inQuietHours } = require('./monitor.cjs');
@@ -15,6 +14,18 @@ const { PauseTimers } = require('./pause-timers.cjs');
 const { UpdateWatch } = require('./update-watch.cjs');
 const { fetchNotes } = require('./eero-notes.cjs');
 const { AlertLog } = require('./alert-log.cjs');
+const { createQuickView } = require('./quick-view.cjs');
+const { createUpdater } = require('./updater.cjs');
+const { netcheck } = require('./netcheck.cjs');
+
+// The installed app refuses to start with Chromium's remote-debugging switches: they would let any
+// other program on this PC drive Zero+ and the eero session it holds. Test copies (their own
+// ZEROPLUS_DATA_DIR, so never your real sign-in) and development builds still allow them.
+const DEBUG_SWITCHES = ['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address'];
+if (app.isPackaged && !process.env.ZEROPLUS_DATA_DIR && DEBUG_SWITCHES.some((s) => app.commandLine.hasSwitch(s))) {
+  console.error('[security] Zero+ does not start with remote debugging switches.');
+  process.exit(1);
+}
 
 // Data lives in %APPDATA%\Zero+. The app used to be called MeshDeck, so on first launch an old
 // "MeshDeck" folder is moved across (sign-in, preferences, alert state and signal history all
@@ -108,7 +119,6 @@ const UPDATES_CONFIGURED = !!autoUpdater && app.isPackaged && fs.existsSync(path
 
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
 let win = null;
-let updaterState = { status: 'idle' };
 
 /**
  * Tests only: ZEROPLUS_EERO_API points a test copy (one with its own ZEROPLUS_DATA_DIR) at the
@@ -234,7 +244,7 @@ function createWindow({ page, show = true } = {}) {
     win = null;
     // With keep-in-tray off, closing the window quits Zero+: a hidden quick view mustn't keep it
     // running until it's let go a minute later.
-    if (!store.getPrefs().keepInTray && quick && !quick.isDestroyed()) quick.destroy();
+    if (!store.getPrefs().keepInTray) quickView.destroy();
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//i.test(url)) shell.openExternal(url);
@@ -314,7 +324,7 @@ function createTray() {
   tray.setToolTip(trayProblem ? `Zero+ · ${trayProblem}` : 'Zero+');
   const menu = Menu.buildFromTemplate([
     { label: 'Open Zero+', click: () => showWindow() },
-    { label: 'Quick view', click: () => toggleQuickView() },
+    { label: 'Quick view', click: () => quickView.toggle() },
     { label: 'Devices', click: () => showWindow('devices') },
     { label: 'Network map', click: () => showWindow('map') },
     { type: 'separator' },
@@ -323,94 +333,14 @@ function createTray() {
     { label: 'Quit Zero+', click: () => { quitting = true; app.quit(); } },
   ]);
   tray.setContextMenu(menu);
-  tray.on('click', () => (store.getPrefs().trayClick === 'window' ? showWindow() : toggleQuickView()));
+  tray.on('click', () => (store.getPrefs().trayClick === 'window' ? showWindow() : quickView.toggle()));
   // Double-clicking a tray icon is how many people open an app: open Zero+ (the pop-up hides
   // itself as the window takes focus).
   tray.on('double-click', () => showWindow());
 }
 
-// ---------- Tray quick view ----------
-// A small pop-up by the tray icon with the network at a glance (internet, eeros, devices,
-// profile pausing, speed test). It hides when it loses focus and is let go a minute later, so
-// it only uses memory while you're looking at it.
-const QUICK_W = 360;
-const QUICK_H = 580;
-let quick = null;
-let quickFreeTimer = null;
-let quickHiddenAt = 0;
-
-function quickViewBounds() {
-  const tb = tray && !tray.isDestroyed() ? tray.getBounds() : null;
-  const point = tb && tb.width ? { x: tb.x + tb.width / 2, y: tb.y + tb.height / 2 } : screen.getCursorScreenPoint();
-  const area = screen.getDisplayNearestPoint(point).workArea;
-  const gap = 10;
-  const height = Math.min(QUICK_H, area.height - 2 * gap); // short screens: it scrolls instead
-  const x = Math.min(Math.max(Math.round(point.x - QUICK_W / 2), area.x + gap), area.x + area.width - QUICK_W - gap);
-  // Taskbar at the bottom (the usual): sit just above it; otherwise just below the top edge.
-  const y = point.y > area.y + area.height / 2 ? area.y + area.height - height - gap : area.y + gap;
-  return { x, y, width: QUICK_W, height };
-}
-
-function hideQuickView() {
-  if (!quick || quick.isDestroyed() || !quick.isVisible()) return;
-  quickHiddenAt = Date.now();
-  quick.hide();
-  clearTimeout(quickFreeTimer);
-  quickFreeTimer = setTimeout(() => { if (quick && !quick.isDestroyed() && !quick.isVisible()) quick.destroy(); }, FREE_WINDOW_AFTER_MS);
-}
-
-function toggleQuickView({ demo = false } = {}) {
-  if (quick && !quick.isDestroyed() && quick.isVisible()) return hideQuickView();
-  // Clicking the tray icon while the pop-up is open first takes focus from it (which hides it);
-  // that same click mustn't open it again.
-  if (Date.now() - quickHiddenAt < 350) return;
-  if (quick && !quick.isDestroyed()) {
-    clearTimeout(quickFreeTimer);
-    quick.setBounds(quickViewBounds());
-    quick.show();
-    quick.focus();
-    quick.webContents.send('quick:shown');
-    return;
-  }
-  const bar = applyNativeTheme();
-  quick = new BrowserWindow({
-    ...quickViewBounds(),
-    frame: false,
-    resizable: false,
-    movable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    alwaysOnTop: true,
-    show: false,
-    title: 'Zero+ quick view',
-    backgroundColor: bar.color,
-    icon: iconPath(),
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      spellcheck: false,
-      devTools: !app.isPackaged,
-    },
-  });
-  const q = quick;
-  q.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-  q.webContents.on('will-attach-webview', (e) => e.preventDefault());
-  q.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  q.webContents.on('will-navigate', (e, url) => {
-    if (DEV_URL && url.startsWith(DEV_URL)) return;
-    if (!url.startsWith('file://')) e.preventDefault();
-  });
-  q.once('ready-to-show', () => { if (!q.isDestroyed()) { q.show(); q.focus(); } });
-  q.on('blur', hideQuickView);
-  q.on('closed', () => { if (quick === q) quick = null; });
-  const hash = demo ? 'quick-demo' : 'quick';
-  if (DEV_URL) q.loadURL(`${DEV_URL}#${hash}`);
-  else q.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), { hash });
-}
+// ---------- Tray quick view (electron/quick-view.cjs) ----------
+const quickView = createQuickView({ getTray: () => tray, freeAfterMs: FREE_WINDOW_AFTER_MS, applyNativeTheme, iconPath, devUrl: DEV_URL });
 
 function applyLoginItem() {
   const { startAtLogin } = store.getPrefs();
@@ -485,91 +415,8 @@ const monitor = new Monitor({
   holdAlert: (kind) => ['eero', 'internet', 'presence'].includes(kind) && updateWatch.holdsAlerts(),
 });
 
-// ---------- Updater ----------
-function sendUpdater(status, extra = {}) {
-  updaterState = { status, ...extra, at: new Date().toISOString() };
-  if (win && !win.isDestroyed()) win.webContents.send('updater:event', updaterState);
-}
-
-function applyUpdaterPrefs() {
-  if (!autoUpdater) return;
-  const prefs = store.getPrefs();
-  autoUpdater.autoDownload = !!prefs.autoDownloadUpdates;
-  autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.allowPrerelease = prefs.updateChannel === 'beta';
-}
-
-function setupUpdater() {
-  if (!UPDATES_CONFIGURED) return;
-  applyUpdaterPrefs();
-  autoUpdater.on('checking-for-update', () => sendUpdater('checking'));
-  autoUpdater.on('update-available', (info) => {
-    sendUpdater('available', { version: info.version, releaseDate: info.releaseDate, releaseNotes: info.releaseNotes || null });
-    // Without background downloads, still say when there's something new.
-    if (!autoUpdater.autoDownload) notifyOnce(`available:${info.version}`, `Zero+ ${info.version} is available`, 'Open Settings → Application to download it.');
-  });
-  autoUpdater.on('update-not-available', (info) => sendUpdater('none', { version: info?.version }));
-  autoUpdater.on('download-progress', (p) =>
-    sendUpdater('downloading', { percent: p.percent, bytesPerSecond: p.bytesPerSecond, transferred: p.transferred, total: p.total }),
-  );
-  autoUpdater.on('update-downloaded', (info) => {
-    sendUpdater('downloaded', { version: info.version });
-    notifyOnce(`ready:${info.version}`, `Zero+ ${info.version} is ready`, 'It installs the next time Zero+ restarts. Click to restart now from Settings → Application.');
-  });
-  autoUpdater.on('error', (err) => sendUpdater('error', { message: err?.message || 'Update failed' }));
-
-  // Check soon after launch, then every 4 hours. The setting is read each time, so turning
-  // automatic checks on or off takes effect without restarting.
-  const autoCheck = () => { if (store.getPrefs().autoCheckUpdates) autoUpdater.checkForUpdates().catch(() => {}); };
-  setTimeout(autoCheck, 6000);
-  setInterval(autoCheck, 1000 * 60 * 60 * 4);
-}
-
-/** One desktop notification per update version, however often the check runs. */
-const notified = new Set();
-function notifyOnce(key, title, body) {
-  if (notified.has(key)) return;
-  notified.add(key);
-  notify(title, body, 'application');
-}
-
-function requireUpdater() {
-  if (!autoUpdater) throw new Error('The updater module is not installed.');
-  if (!app.isPackaged) throw new Error('Update checks run in the installed app. You are running a development build.');
-  if (!UPDATES_CONFIGURED) throw new Error('This build has no update server set up. Install new versions by running the new installer.');
-}
-
-// ---------- Network check ----------
-async function netcheck() {
-  const targets = [
-    { label: 'eero cloud API', host: 'api-user.e2ro.com', url: 'https://api-user.e2ro.com/2.2/' },
-    { label: 'Cloudflare', host: 'one.one.one.one', url: 'https://one.one.one.one/' },
-    { label: 'Google', host: 'www.google.com', url: 'https://www.google.com/generate_204' },
-  ];
-  return Promise.all(
-    targets.map(async (t) => {
-      const r = { label: t.label, host: t.host, address: null, dnsMs: null, httpMs: null, ok: false, error: null };
-      try {
-        const s = performance.now();
-        const a = await dns.lookup(t.host);
-        r.dnsMs = Math.round(performance.now() - s);
-        r.address = a.address;
-      } catch {
-        r.error = 'DNS lookup failed';
-        return r;
-      }
-      try {
-        const s = performance.now();
-        await fetch(t.url, { method: 'GET', signal: AbortSignal.timeout(8000) });
-        r.httpMs = Math.round(performance.now() - s);
-        r.ok = true;
-      } catch {
-        r.error = 'HTTPS request failed';
-      }
-      return r;
-    }),
-  );
-}
+// ---------- Zero+'s own updates (electron/updater.cjs) ----------
+const updater = createUpdater({ autoUpdater, configured: UPDATES_CONFIGURED, packaged: app.isPackaged, store, notify, getWindow: () => win });
 
 // ---------- IPC ----------
 function registerIpc() {
@@ -615,7 +462,7 @@ function registerIpc() {
   handle('app:getPrefs', () => store.getPrefs());
   handle('app:setPrefs', (patch) => {
     const next = store.setPrefs(patch);
-    applyUpdaterPrefs();
+    updater.applyPrefs();
     if (patch && 'startAtLogin' in patch) applyLoginItem();
     if (patch && 'theme' in patch) applyNativeTheme();
     // Turning automatic speed tests on runs the first one soon, if one is due.
@@ -680,10 +527,10 @@ function registerIpc() {
   handle('app:checkNow', async () => { await monitor.tick(); return true; });
   // Quick view: open the full window (optionally on a page), close the pop-up, or (test copies
   // only) open it in demo mode.
-  handle('quick:openMain', (page) => { hideQuickView(); showWindow(typeof page === 'string' ? page : undefined); return true; });
-  handle('quick:close', () => { hideQuickView(); return true; });
+  handle('quick:openMain', (page) => { quickView.hide(); showWindow(typeof page === 'string' ? page : undefined); return true; });
+  handle('quick:close', () => { quickView.hide(); return true; });
   handle('quick:open', (demo) => {
-    toggleQuickView({ demo: !!demo && (!app.isPackaged || !!process.env.ZEROPLUS_DATA_DIR) });
+    quickView.toggle({ demo: !!demo && (!app.isPackaged || !!process.env.ZEROPLUS_DATA_DIR) });
     return true;
   });
   // Save / open text files (backups) through the normal Windows dialogs.
@@ -719,19 +566,19 @@ function registerIpc() {
     return true;
   });
 
-  handle('updater:state', () => updaterState);
+  handle('updater:state', () => updater.state());
   handle('updater:check', async () => {
-    requireUpdater();
+    updater.requireReady();
     const r = await autoUpdater.checkForUpdates();
     return { version: r?.updateInfo?.version ?? null };
   });
   handle('updater:download', async () => {
-    requireUpdater();
+    updater.requireReady();
     await autoUpdater.downloadUpdate();
     return true;
   });
   handle('updater:install', () => {
-    requireUpdater();
+    updater.requireReady();
     // Silent: no setup wizard. Zero+ closes, updates and opens again by itself.
     setImmediate(() => autoUpdater.quitAndInstall(true, true));
     return true;
@@ -757,7 +604,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!(START_HIDDEN && store.getPrefs().keepInTray)) createWindow();
     createTray();
     applyLoginItem();
-    setupUpdater();
+    updater.setup();
     app.on('before-quit', saveBounds);
     monitor.start();
     pauseTimers.fire(); // anything that came due while Zero+ was closed

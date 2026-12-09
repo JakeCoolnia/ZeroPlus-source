@@ -140,9 +140,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let count = -1;
     pauseTimers.list().then((l) => { if (count < 0) count = l.length; }).catch(() => {});
-    return pauseTimers.subscribe((list) => {
-      if (count >= 0 && list.length < count && nid) invalidate(`net:${nid}`);
-      count = list.length;
+    return pauseTimers.subscribe((timers) => {
+      if (count >= 0 && timers.length < count && nid) invalidate(`net:${nid}`);
+      count = timers.length;
     });
   }, [nid]);
 

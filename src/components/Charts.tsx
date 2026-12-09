@@ -45,8 +45,17 @@ function thin(d: { x: string; y: number }[], max: number) {
 }
 
 /** Single-series line + soft area, with crosshair tooltip. */
-export function LineChart({ data: raw, height = 180, color = 'var(--series-1)', format = (v: number) => String(Math.round(v)), xLabel, unit }: {
+/** "Download speed: 24 readings, from 410 to 932 Mbps, latest 905 Mbps". */
+function lineSummary(label: string | undefined, data: { y: number }[], format: (v: number) => string, unit?: string) {
+  if (!data.length) return `${label ?? 'Chart'}: no data`;
+  const ys = data.map((d) => d.y), u = unit ? ` ${unit}` : '';
+  return `${label ?? 'Chart'}: ${data.length} readings, from ${format(Math.min(...ys))} to ${format(Math.max(...ys))}${u}, latest ${format(ys[ys.length - 1])}${u}`;
+}
+
+export function LineChart({ data: raw, height = 180, color = 'var(--series-1)', format = (v: number) => String(Math.round(v)), xLabel, unit, label }: {
   data: { x: string; y: number }[];
+  /** What the chart shows, for screen readers (a summary of the values is added). */
+  label?: string;
   height?: number;
   color?: string;
   format?: (v: number) => string;
@@ -78,7 +87,7 @@ export function LineChart({ data: raw, height = 180, color = 'var(--series-1)', 
 
   return (
     <div className="chart" ref={ref} onMouseLeave={() => setHover(null)}>
-      <svg width={width} height={height} role="img">
+      <svg width={width} height={height} role="img" aria-label={lineSummary(label, raw, format, unit)}>
         <defs>
           <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor={color} stopOpacity="0.28" />
@@ -120,8 +129,9 @@ export function LineChart({ data: raw, height = 180, color = 'var(--series-1)', 
 }
 
 /** Stacked bars (same unit), 2px surface gap between segments, per-bar tooltip. */
-export function StackedBars({ data, series, height = 220, format, xLabel }: {
+export function StackedBars({ data, series, height = 220, format, xLabel, label }: {
   data: { x: string; values: number[] }[];
+  label?: string;
   series: { name: string; color: string }[];
   height?: number;
   format: (v: number) => string;
@@ -142,7 +152,7 @@ export function StackedBars({ data, series, height = 220, format, xLabel }: {
 
   return (
     <div className="chart" ref={ref} onMouseLeave={() => setHover(null)}>
-      <svg width={width} height={height} role="img">
+      <svg width={width} height={height} role="img" aria-label={`${label ?? 'Chart'}: ${series.map((s) => s.name).join(', ')} over ${data.length} periods`}>
         {ticks.map((t, i) => (
           <g key={i}>
             <line x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} className="grid" />
@@ -165,11 +175,11 @@ export function StackedBars({ data, series, height = 220, format, xLabel }: {
             const path = `M${x0},${yy + h}V${yy + r}Q${x0},${yy} ${x0 + r},${yy}H${x0 + bw - r}Q${x0 + bw},${yy} ${x0 + bw},${yy + r}V${yy + h}Z`;
             return <path key={si} d={path} fill={series[si].color} opacity={hover == null || hover === i ? 1 : 0.45} />;
           });
-          const label = xLabel(d.x, i);
+          const tick = xLabel(d.x, i);
           return (
             <g key={i}>
               {segs}
-              {label && <text x={cx} y={height - 6} textAnchor="middle" className="axis">{label}</text>}
+              {tick && <text x={cx} y={height - 6} textAnchor="middle" className="axis">{tick}</text>}
               <rect x={pad.l + slot * i} y={pad.t} width={slot} height={ih} fill="transparent" onMouseEnter={() => setHover(i)} />
             </g>
           );

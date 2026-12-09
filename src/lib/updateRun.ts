@@ -86,7 +86,7 @@ async function demoBegin(nid: string) {
     // A demo update is quick (a minute and a half), so its estimate is too.
     expectedSecs: d.demoUpdateSecs(), past,
     eeros: eeros.map((e) => ({ id: idOf(e), name: String(e.location || e.model || 'eero'), model: String(e.model ?? ''), gateway: !!e.gateway, from: e.os_version ?? null, phase: phaseOf(e, target), since: now })),
-    unreachable: false, polledAt: now, finishedAt: null, result: null, tookSecs: null,
+    unreachable: false, polledAt: now, finishedAt: null, result: null, tookSecs: null, demo: true,
   };
   emit();
   armDemo(1500);

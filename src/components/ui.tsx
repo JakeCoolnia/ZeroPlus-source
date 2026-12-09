@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, ArrowLeft, Check, Copy, Eye, EyeOff, Info, Loader2, X, type LucideIcon } from 'lucide-react';
 import { appApi } from '../lib/api';
@@ -63,8 +63,10 @@ type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   loading?: boolean;
 };
 export function Button({ variant = 'secondary', size = 'md', icon: Icon, loading, children, className, disabled, ...rest }: BtnProps) {
+  // An icon-only button is named by its tooltip, so screen readers say what it does.
+  const name = rest['aria-label'] ?? (!children ? rest.title : undefined);
   return (
-    <button type="button" className={cx('btn', `btn-${variant}`, size === 'sm' && 'btn-sm', !children && 'btn-icon', className)} disabled={disabled || loading} {...rest}>
+    <button type="button" className={cx('btn', `btn-${variant}`, size === 'sm' && 'btn-sm', !children && 'btn-icon', className)} disabled={disabled || loading} {...rest} aria-label={name}>
       {loading ? <Loader2 size={size === 'sm' ? 14 : 16} className="spin" /> : Icon && <Icon size={size === 'sm' ? 14 : 16} />}
       {children && <span>{children}</span>}
     </button>
@@ -87,14 +89,18 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
   );
 }
 
+/** A setting's title names the drop-down beside it (see Select), for screen readers. */
+const RowLabel = createContext<string | undefined>(undefined);
+
 export function SettingRow({ title, desc, children, badge }: { title: ReactNode; desc?: ReactNode; children?: ReactNode; badge?: ReactNode }) {
+  const id = useId();
   return (
     <div className="setting-row">
       <div className="setting-text">
-        <div className="setting-title">{title}{badge}</div>
+        <div className="setting-title" id={id}>{title}{badge}</div>
         {desc && <div className="setting-desc">{desc}</div>}
       </div>
-      <div className="setting-control">{children}</div>
+      <div className="setting-control"><RowLabel.Provider value={id}>{children}</RowLabel.Provider></div>
     </div>
   );
 }
@@ -127,8 +133,9 @@ export function PasswordInput({ value, onChange, placeholder, autoFocus }: { val
 }
 
 export function Select({ value, onChange, options, className, disabled, label }: { value: string | number; onChange(v: string): void; options: { value: string | number; label: string }[]; className?: string; disabled?: boolean; label?: string }) {
+  const rowLabel = useContext(RowLabel);
   return (
-    <select className={cx('input select', className)} value={value} disabled={disabled} aria-label={label} onChange={(e) => onChange(e.target.value)}>
+    <select className={cx('input select', className)} value={value} disabled={disabled} aria-label={label} aria-labelledby={label ? undefined : rowLabel} onChange={(e) => onChange(e.target.value)}>
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
   );
@@ -150,7 +157,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
 export function CopyButton({ text, label }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
   return (
-    <Button size="sm" variant="ghost" icon={done ? Check : Copy} onClick={async () => {
+    <Button size="sm" variant="ghost" icon={done ? Check : Copy} title={label ? undefined : done ? 'Copied' : `Copy ${text}`} onClick={async () => {
       try { await appApi.copy(text); setDone(true); setTimeout(() => setDone(false), 1500); } catch { /* ignore */ }
     }}>{label}</Button>
   );
@@ -172,7 +179,7 @@ export function StatusDot({ tone }: { tone: 'good' | 'warn' | 'bad' | 'off' }) {
 export function SignalBars({ bars, max = 4, size = 14 }: { bars: number; max?: number; size?: number }) {
   const tone = bars >= 3 ? 'good' : bars === 2 ? 'warn' : 'bad';
   return (
-    <span className={cx('bars', `bars-${tone}`)} style={{ height: size }} aria-label={`${bars} of ${max} bars`}>
+    <span className={cx('bars', `bars-${tone}`)} style={{ height: size }} role="img" aria-label={`Signal: ${bars} of ${max} bars`}>
       {Array.from({ length: max }, (_, i) => (
         <i key={i} className={cx(i < bars && 'lit')} style={{ height: `${((i + 1) / max) * 100}%` }} />
       ))}
@@ -227,6 +234,23 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([t
  * back to whatever had it when it closes. With one open on top of another (a confirm over a
  * panel), only the top one responds.
  */
+// Whether the last thing the user did was click/tap or press a key. A panel opened with the mouse
+// still moves focus inside it (for screen readers and Tab), but without the keyboard focus ring.
+let lastInput: 'pointer' | 'keyboard' = 'keyboard';
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => { lastInput = 'pointer'; }, true);
+  window.addEventListener('keydown', () => { lastInput = 'keyboard'; }, true);
+}
+function focusQuietly(el: HTMLElement) {
+  if (lastInput === 'pointer') {
+    el.setAttribute('data-quiet-focus', '');
+    const clear = () => { el.removeAttribute('data-quiet-focus'); el.removeEventListener('blur', clear); window.removeEventListener('keydown', clear, true); };
+    el.addEventListener('blur', clear);
+    window.addEventListener('keydown', clear, true);
+  }
+  el.focus();
+}
+
 function useDialog(open: boolean, onClose: () => void) {
   const ref = useRef<HTMLElement | null>(null);
   const closeRef = useRef(onClose);
@@ -242,7 +266,7 @@ function useDialog(open: boolean, onClose: () => void) {
     // Start inside (unless something in it already took focus, like an autofocus field).
     const start = setTimeout(() => {
       const box = ref.current;
-      if (box && !box.contains(document.activeElement)) (items()[0] ?? box).focus();
+      if (box && !box.contains(document.activeElement)) focusQuietly(items()[0] ?? box);
     }, 0);
     const onKey = (e: KeyboardEvent) => {
       const box = ref.current;

@@ -112,6 +112,8 @@ export interface UpdateRun {
   past: { typical: number; min: number; max: number } | null;
   eeros: { id: string; name: string; model: string; gateway: boolean; from: string | null; version?: string; phase: UpdatePhase; since: number }[];
   unreachable: boolean; polledAt: number; finishedAt: number | null; result: 'done' | 'partial' | null; tookSecs: number | null;
+  /** The demo network's sped-up update (a minute and a half instead of about ten). */
+  demo?: boolean;
 }
 export interface ApiLogEntry { id: number; time: string; method: string; path: string; status: number; ms: number; error: string | null }
 export interface AppInfo {
@@ -402,9 +404,9 @@ export const eero = {
       : { lease: w.mode === 'static' ? { mode: 'static', static: w.static } : { mode: 'dhcp' }, pppoe: { enabled: false }, vlan };
     return request('PUT', `${N(nid)}/settings`, body);
   },
-  setConnectionMode: (nid: string, mode: 'nat' | 'bridged') => request('PUT', `${N(nid)}/settings`, { connection: { mode } }),
+  setConnectionMode: (nid: string, connMode: 'nat' | 'bridged') => request('PUT', `${N(nid)}/settings`, { connection: { mode: connMode } }),
   setFastTransition: (nid: string, on: boolean) => request('PUT', `${N(nid)}/fast_transition`, { fast_transition: on }),
-  setMlo: (nid: string, mode: string) => request('PUT', `${N(nid)}/mlo_mode`, { mlo_mode: mode }),
+  setMlo: (nid: string, mloMode: string) => request('PUT', `${N(nid)}/mlo_mode`, { mlo_mode: mloMode }),
   setLegacyMode: (nid: string, enabled: boolean) => request('PUT', `${N(nid)}/ac_compat`, { enabled }, { form: true }),
   setPowerSaving: (nid: string, p: { enable?: boolean; power_saving_schedule_enabled?: boolean }) => request('PUT', `${N(nid)}/power_saving`, p),
   addPowerSchedule: (nid: string, s: ScheduleInput) => request('POST', `${N(nid)}/power_saving/schedules`, scheduleBody(s)),
@@ -560,8 +562,8 @@ export const eeroMore = {
 
   // ---- IPv6 firewall rules (pinholes) & reservation edits ----
   pinholes: (nid: string) => request('GET', `${N(nid)}/routing`).then((r: any) => list(r?.pinholes)),
-  addPinhole: (nid: string, deviceUrl: string, protocol: string, port: string) =>
-    request('POST', `${N(nid)}/ipv6/pinholes`, { device: deviceUrl, protocol, port }),
+  addPinhole: (nid: string, devUrl: string, protocol: string, port: string) =>
+    request('POST', `${N(nid)}/ipv6/pinholes`, { device: devUrl, protocol, port }),
   deletePinhole: (p: any) => request('DELETE', p.url),
   updateReservation: (r: any, patch: { ip: string; description: string }) => request('PUT', r.url, { description: patch.description, mac: r.mac, ip: patch.ip }),
   deleteReservationWithForwards: (r: any, removeForwards: boolean) => request('DELETE', `${r.url}?delete_forwards=${removeForwards}`),

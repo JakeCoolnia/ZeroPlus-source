@@ -23,7 +23,11 @@ const data = mkdtempSync(path.join(os.tmpdir(), 'zeroplus-mock-'));
 const env = { ...process.env, ZEROPLUS_DATA_DIR: data, ZEROPLUS_EERO_API: mock.url };
 delete env.VITE_DEV_SERVER_URL;
 const exe = packaged ? path.join(root, 'release', 'win-unpacked', 'ZeroPlus.exe') : createRequire(import.meta.url)('electron');
-const app = spawn(exe, packaged ? [`--remote-debugging-port=${PORT}`] : ['.', `--remote-debugging-port=${PORT}`], { cwd: root, env, stdio: 'ignore' });
+// Keep drawing when another window covers this one: a covered Chromium window stops drawing,
+// slows its timers to about once a minute and keeps removed animated elements until it draws
+// again, which made long runs slow and look like a leak. Test copies only.
+const KEEP_DRAWING = '--disable-features=CalculateNativeWinOcclusion';
+const app = spawn(exe, packaged ? [`--remote-debugging-port=${PORT}`, KEEP_DRAWING] : ['.', `--remote-debugging-port=${PORT}`, KEEP_DRAWING], { cwd: root, env, stdio: 'ignore' });
 const ctl = (what, body) => fetch(`${mock.url}/__mock/${what}`, { method: 'POST', body: JSON.stringify(body ?? {}) }).then((r) => r.json());
 const mockLog = () => fetch(`${mock.url}/__mock/log`).then((r) => r.json());
 

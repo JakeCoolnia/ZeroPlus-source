@@ -168,12 +168,12 @@ export default function NetworkMap() {
 
   // Pan / zoom
   const box = layout?.box ?? { x: 0, y: 0, w: W, h: 560 };
-  const toSvg = (cx: number, cy: number) => {
+  const toSvg = (px: number, py: number) => {
     const r = svgRef.current!.getBoundingClientRect();
     // preserveAspectRatio "xMidYMid meet": one scale for both axes, content centred.
     const s = Math.min(r.width / box.w, r.height / box.h);
     const ox = (r.width - box.w * s) / 2, oy = (r.height - box.h * s) / 2;
-    return { x: box.x + (cx - r.left - ox) / s, y: box.y + (cy - r.top - oy) / s };
+    return { x: box.x + (px - r.left - ox) / s, y: box.y + (py - r.top - oy) / s };
   };
   const onWheel = (e: RWheelEvent<SVGSVGElement>) => {
     const p = toSvg(e.clientX, e.clientY);
@@ -194,9 +194,9 @@ export default function NetworkMap() {
     setView((v) => ({ ...v, x: drag.current!.vx + (e.clientX - drag.current!.x) * sx, y: drag.current!.vy + (e.clientY - drag.current!.y) * sx }));
   };
   const zoom = (f: number) => setView((v) => {
-    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    const mx = box.x + box.w / 2, my = box.y + box.h / 2;
     const k = Math.min(3, Math.max(0.5, v.k * f));
-    return { k, x: cx - ((cx - v.x) * k) / v.k, y: cy - ((cy - v.y) * k) / v.k };
+    return { k, x: mx - ((mx - v.x) * k) / v.k, y: my - ((my - v.y) * k) / v.k };
   });
   const showTip = (e: React.MouseEvent, text: string[]) => {
     const r = svgRef.current!.parentElement!.getBoundingClientRect();

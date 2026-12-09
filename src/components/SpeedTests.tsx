@@ -123,7 +123,7 @@ export function SpeedTestsCard({ rows }: { rows: SpeedRow[] }) {
         <Select value={prefs.speedSchedule} onChange={(v) => {
           updatePrefs({ speedSchedule: Number(v) });
           toast(Number(v) ? `Automatic speed tests: ${SCHEDULES.find((s) => s.value === Number(v))?.label.toLowerCase()}.` : 'Automatic speed tests off.', 'good');
-        }} options={SCHEDULES} className="st-select" />
+        }} options={SCHEDULES} className="st-select" label="Automatic speed test schedule" />
         <Button size="sm" icon={FileDown} disabled={!recent.length} onClick={report}>Report for your provider</Button>
       </>}>
       {!stats ? (

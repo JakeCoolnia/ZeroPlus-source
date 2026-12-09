@@ -130,7 +130,7 @@ export default function AdvancedNetwork() {
 
       <Card title="Network services" icon={Server} subtitle="Addresses, DNS, ports and traffic">
         <Setting id="mode" title="Router or bridge mode" badge={RESTART} desc="Router mode is right for most homes.">
-          <select className="input select" value={bridged ? 'bridged' : 'nat'} onChange={async (e) => {
+          <select className="input select" aria-label="Router or bridge mode" value={bridged ? 'bridged' : 'nat'} onChange={async (e) => {
             const v = e.target.value;
             if (await restartGuard(v === 'bridged' ? 'Switch to bridge mode?' : 'Switch to router mode?'))
               run('conn', () => eero.setConnectionMode(nid!, v as any), 'Connection mode changed. Your eeros are restarting.');
@@ -143,7 +143,7 @@ export default function AdvancedNetwork() {
               <Button size="sm" icon={Pencil} onClick={() => setModal('dhcp')}>Edit…</Button>
             </Setting>
             <Setting id="nat" title="NAT port mode" badge={RESTART} desc={net.nat_port_randomization ? 'Randomized: outgoing ports are unpredictable.' : 'Direct: devices keep the ports they choose.'}>
-              <select className="input select" value={net.nat_port_randomization ? 'random' : 'direct'} onChange={async (e) => {
+              <select className="input select" aria-label="NAT port mode" value={net.nat_port_randomization ? 'random' : 'direct'} onChange={async (e) => {
                 const v = e.target.value;
                 if (await restartGuard('Change NAT port mode?')) run('nat', () => eero.updateSettings(nid!, { nat_port_randomization: v === 'random' }), 'NAT port mode changed.');
               }}><option value="direct">Direct</option><option value="random">Randomized</option></select>
@@ -190,7 +190,7 @@ export default function AdvancedNetwork() {
         )}
         {net.mlo_mode != null && capable(net, 'mlo_mode') !== false && (
           <Setting id="mlo" title="Multi-link operation (Wi‑Fi 7)" badge={RESTART} desc="Wi‑Fi 7 devices use several bands at once.">
-            <select className="input select" value={String(net.mlo_mode)} onChange={async (e) => {
+            <select className="input select" aria-label="Multi-link operation" value={String(net.mlo_mode)} onChange={async (e) => {
               const v = e.target.value;
               if (await restartGuard('Change multi-link operation?')) run('mlo', () => eero.setMlo(nid!, v), 'Multi-link operation updated.');
             }}>

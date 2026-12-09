@@ -569,12 +569,12 @@ const routes: [string, RegExp, Handler][] = [
 
 /** A made-up week for demo mode's summary card. */
 export function demoWeeklySummary() {
-  const now = Date.now(), H = 3600_000;
+  const t0 = Date.now(), H = 3600_000;
   return {
-    from: new Date(now - 168 * H).toISOString(), to: new Date(now).toISOString(), days: 7, enoughData: true,
+    from: new Date(t0 - 168 * H).toISOString(), to: new Date(t0).toISOString(), days: 7, enoughData: true,
     outages: { count: 2, downtimeMs: 14 * 60_000, longestMs: 11 * 60_000 },
     speed: { tests: 14, avgDown: 912, avgUp: 38, pctOfPlan: 91, belowHalf: 0 },
-    newDevices: [{ mac: '3c22fba10001', name: "Jordan's iPhone", at: now - 42 * 60_000 }, { mac: 'a4c1388b0002', name: 'Living Room TV', at: now - 3 * 24 * H }],
+    newDevices: [{ mac: '3c22fba10001', name: "Jordan's iPhone", at: t0 - 42 * 60_000 }, { mac: 'a4c1388b0002', name: 'Living Room TV', at: t0 - 3 * 24 * H }],
     newDeviceCount: 2,
     eeros: [{ id: 'demo-office', location: 'Office', count: 1, offlineMs: 6 * 60_000 }],
   };

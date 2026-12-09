@@ -60,6 +60,13 @@ Check 'First start: no errors logged' ($errs -eq 0) "$errs entries"
 if ($errs) { Copy-Item "$data\errors.log" (Join-Path $out 'errors-first-start.log') }
 StopApp
 
+# The installed app must refuse remote debugging (another program could drive it and its eero sign-in).
+$p = Start-Process $exe -ArgumentList '--remote-debugging-port=9555' -PassThru
+$exited = $p.WaitForExit(15000)
+$open = $false; try { $open = [bool](Invoke-WebRequest 'http://127.0.0.1:9555/json/version' -UseBasicParsing -TimeoutSec 3) } catch { }
+Check 'Security: refuses to start with remote debugging' ($exited -and -not $open) "exited $exited, debug port open $open"
+StopApp
+
 # 2. Clean uninstall (settings are kept on purpose, like most Windows apps).
 $un = Get-ChildItem "$env:LOCALAPPDATA\Programs\ZeroPlus" -Filter 'Uninstall*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($un) { $p = Start-Process $un.FullName -ArgumentList '/S' -PassThru; $p.WaitForExit(120000) | Out-Null }

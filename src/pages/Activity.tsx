@@ -94,11 +94,11 @@ export default function ActivityPage() {
       <Card title="Data usage" icon={BarChart3}
         subtitle={series.length ? `${fmtBytes(totalDown + totalUp)} total · ↓ ${fmtBytes(totalDown)} · ↑ ${fmtBytes(totalUp)}` : 'Download and upload over time'}
         actions={<>
-          <Select value={scope} onChange={setScope} options={scopeOptions} className="" />
+          <Select value={scope} onChange={setScope} options={scopeOptions} className="" label="Show data for" />
           {series.length ? <Legend items={SERIES} /> : null}
         </>}>
         {usage.loading ? <Skeleton h={220} /> : series.length ? (
-          <StackedBars data={series} series={SERIES} format={(v) => fmtBytes(v)} xLabel={label} />
+          <StackedBars label="Data used" data={series} series={SERIES} format={(v) => fmtBytes(v)} xLabel={label} />
         ) : (
           <Empty icon={BarChart3} title="Usage history isn’t available">
             {usage.error ? 'eero only keeps usage history for networks with eero Plus.' : 'No usage recorded in this period.'}
@@ -124,7 +124,7 @@ export default function ActivityPage() {
         {(appEvents.data ?? []).length > 0 ? (
           <Card title="Event log" icon={ScrollText} subtitle="What eero recorded on your network, newest first"
             actions={<Segmented value={cat} onChange={setCat} options={[{ value: 'all', label: 'All' }, ...cats.map((c) => ({ value: c, label: c }))]} />}>
-            <div className="feed" style={{ maxHeight: 420, overflowY: 'auto' }}>
+            <div className="feed" style={{ maxHeight: 420, overflowY: 'auto' }} tabIndex={0} role="region" aria-label="Event log">
               {(appEvents.data ?? []).filter((e: any) => cat === 'all' || e.category === cat).slice(0, 50).map((e: any) => (
                 <div key={e.hash ?? e.timestamp_ms} className="feed-item" style={{ alignItems: 'flex-start' }}>
                   <span className={`feed-ico stat-icon ${/connected to/i.test(e.description) ? 'tone-good' : /disconnected|offline/i.test(e.description) ? '' : 'tone-accent'}`}>
@@ -140,17 +140,17 @@ export default function ActivityPage() {
         <Card title="Recent device activity" icon={LogOut} subtitle="Devices that connected or went offline this week">
           {!devices ? <Skeleton h={200} /> : events.length === 0 ? <Empty title="Nothing new">No devices joined or dropped off recently.</Empty> : (
             <div className="feed">
-              {events.map(({ d, t, kind }) => {
-                const Icon = kind === 'paused' ? PauseCircle : kind === 'joined' ? LogIn : LogOut;
-                const tone = kind === 'paused' ? 'tone-warn' : kind === 'joined' ? 'tone-good' : '';
+              {events.map(({ d, t, kind: what }) => {
+                const Icon = what === 'paused' ? PauseCircle : what === 'joined' ? LogIn : LogOut;
+                const tone = what === 'paused' ? 'tone-warn' : what === 'joined' ? 'tone-good' : '';
                 return (
-                  <div key={`${d.mac}:${kind}`} className="feed-item">
+                  <div key={`${d.mac}:${what}`} className="feed-item">
                     <span className={`feed-ico stat-icon ${tone}`}><Icon size={14} /></span>
                     <DeviceIcon d={d} size={14} status={false} />
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 560 }}>{deviceName(d)}</div>
                       <div className="muted" style={{ fontSize: 12 }}>
-                        {kind === 'paused' ? 'Internet paused' : kind === 'joined' ? `Connected${d.source?.location ? ` to ${d.source.location}` : ''}` : `Went offline${d.source?.location ? ` from ${d.source.location}` : ''}`}
+                        {what === 'paused' ? 'Internet paused' : what === 'joined' ? `Connected${d.source?.location ? ` to ${d.source.location}` : ''}` : `Went offline${d.source?.location ? ` from ${d.source.location}` : ''}`}
                       </div>
                     </div>
                     <span className="when">{timeAgo(t)}</span>

@@ -193,10 +193,10 @@ class Monitor {
    * power cut) becomes one notification instead of a pile of them.
    */
   flushAlerts(netName = 'your network') {
-    const list = this.pendingAlerts.splice(0);
-    if (list.length <= 2) { for (const a of list) this.notify(a.title, a.body, a.page); return; }
-    const titles = list.map((a) => a.title);
-    this.notify(`${list.length} changes on ${netName}`, titles.slice(0, 4).join(' · ') + (titles.length > 4 ? ' …' : ''), list.every((a) => a.page === list[0].page) ? list[0].page : 'overview');
+    const batch = this.pendingAlerts.splice(0);
+    if (batch.length <= 2) { for (const a of batch) this.notify(a.title, a.body, a.page); return; }
+    const titles = batch.map((a) => a.title);
+    this.notify(`${batch.length} changes on ${netName}`, titles.slice(0, 4).join(' · ') + (titles.length > 4 ? ' …' : ''), batch.every((a) => a.page === batch[0].page) ? batch[0].page : 'overview');
   }
 
   async networkId(prefs) {

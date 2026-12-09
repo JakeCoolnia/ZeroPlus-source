@@ -273,7 +273,7 @@ export default function Application() {
             </SettingRow>
             <SettingRow title="Internet is slower than usual" desc={prefs.planDown > 0 ? `When a speed test gets less than this share of your ${prefs.planDown} Mbps plan.` : 'Enter your plan’s speeds on the Internet page to use this.'}>
               <div className="row" style={{ gap: 8 }}>
-                <Select value={prefs.slowSpeedPct ?? 50} disabled={!prefs.alertsEnabled || !prefs.alertSlowSpeed || !(prefs.planDown > 0)} onChange={(v) => updatePrefs({ slowSpeedPct: Number(v) })}
+                <Select label="Alert below this share of your plan" value={prefs.slowSpeedPct ?? 50} disabled={!prefs.alertsEnabled || !prefs.alertSlowSpeed || !(prefs.planDown > 0)} onChange={(v) => updatePrefs({ slowSpeedPct: Number(v) })}
                   options={[25, 50, 70].map((n) => ({ value: n, label: `Under ${n}%` }))} />
                 <Toggle checked={!!prefs.alertSlowSpeed} disabled={!prefs.alertsEnabled} onChange={(v) => updatePrefs({ alertSlowSpeed: v })} label="Internet is slower than usual" />
               </div>
