@@ -3,7 +3,7 @@ import { Activity, Ban, Cable, ClipboardCopy, Eye, Info, Pause, Pin, Play, Power
 import { useAction, useApp, useDevices, useGuard, useNetwork, useProfiles, useUsage24h } from '../state';
 import { appApi, bridge, eero, macKey as noteKey } from '../lib/api';
 import { band, deviceName, fmtBytes, signalBars, signalDbm, timeAgo } from '../lib/format';
-import { Badge, Button, Card, CopyButton, Drawer, Empty, ErrorState, Field, Input, KV, PageHeader, Segmented, Select, SignalBars, Skeleton, Toggle, cx } from '../components/ui';
+import { Badge, Button, Card, CopyButton, cx, Drawer, Empty, ErrorState, Field, Input, KV, PageHeader, Segmented, Select, SignalBars, Skeleton, TableWrap, Toggle } from '../components/ui';
 import { DEVICE_TYPES, DeviceIcon } from '../components/DeviceIcon';
 import { invalidate } from '../lib/query';
 import { useContextMenu, type MenuItem } from '../components/ContextMenu';
@@ -188,7 +188,7 @@ export default function Devices() {
         {error && !devices ? <ErrorState error={error} onRetry={refetch} /> : !devices ? (
           <div style={{ padding: 16, display: 'grid', gap: 10 }}>{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={40} />)}</div>
         ) : rows.length === 0 ? <Empty icon={Smartphone} title="No devices match">Try a different filter or search.</Empty> : (
-          <div className="table-wrap">
+          <TableWrap label="Devices">
             <table className="table dv-table">
               <thead>
                 <tr>
@@ -263,7 +263,7 @@ export default function Devices() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </Card>
       <DeviceDrawer device={current} onClose={() => setSelected(null)} />

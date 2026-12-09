@@ -4,7 +4,7 @@ import { useAction, useAlive, useApp, useDevices, useEeros, useGuard, useNetwork
 import { appApi, bridge, eero, isDesktop, unwrap, type ApiLogEntry, type ErrorLogEntry, type NetcheckResult } from '../../lib/api';
 import { deviceName, isOnline, signalBars, speedValue, timeAgo } from '../../lib/format';
 import { redactValue } from '../../lib/redact';
-import { Badge, Button, Card, Empty, KV, PageHeader, Select, SettingRow, StatusDot, cx } from '../../components/ui';
+import { Badge, Button, Card, cx, Empty, KV, PageHeader, Select, SettingRow, StatusDot, TableWrap } from '../../components/ui';
 import { LEDS, PROBLEMS, daysText, type Ctx } from './troubleshooting-guides';
 const SYMPTOMS = [
   { value: 'connection_drops', label: 'My connection drops' },
@@ -372,7 +372,7 @@ export default function Troubleshooting() {
         {log.length === 0 ? (
           <Empty icon={ScrollText} title={mode === 'demo' ? 'Demo mode doesn’t call eero' : 'No requests yet'}>{mode === 'demo' ? 'Sign in with your eero account to see real API traffic here.' : 'Requests appear here as you use the app.'}</Empty>
         ) : (
-          <div className="table-wrap" style={{ maxHeight: 360, overflowY: 'auto' }}>
+          <TableWrap label="API log" maxHeight={360}>
             <table className="table">
               <thead><tr><th>Time</th><th>Method</th><th>Path</th><th className="num">Status</th><th className="num">Time</th><th>Error</th></tr></thead>
               <tbody>
@@ -388,7 +388,7 @@ export default function Troubleshooting() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </Card>
     </div>

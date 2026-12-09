@@ -163,6 +163,31 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
   );
 }
 
+/**
+ * A table that scrolls when the window is too small for it. Only then can it take keyboard focus
+ * (so the arrow keys can scroll it), and screen readers announce it by its label.
+ */
+export function TableWrap({ label, maxHeight, children }: { label: string; maxHeight?: number; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setScrolls(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className="table-wrap" style={maxHeight ? { maxHeight, overflowY: 'auto' } : undefined}
+      tabIndex={scrolls ? 0 : undefined} role={scrolls ? 'region' : undefined} aria-label={scrolls ? label : undefined}>
+      {children}
+    </div>
+  );
+}
+
 // ---------- Display ----------
 export function Badge({ tone = 'neutral', children, title }: { tone?: 'neutral' | 'good' | 'warn' | 'bad' | 'accent' | 'beta'; children: ReactNode; title?: string }) {
   return <span className={cx('badge', `badge-${tone}`)} title={title}>{children}</span>;

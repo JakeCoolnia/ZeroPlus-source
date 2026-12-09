@@ -3,7 +3,7 @@ import { ArrowLeftRight, Pencil, Pin, Plus, Shield, Trash2 } from 'lucide-react'
 import { useAction, useApp, useDevices, useForwards, useGuard, usePinholes, useReservations } from '../../state';
 import { eero, eeroMore, idFromUrl } from '../../lib/api';
 import { deviceName, isValidIp, isValidMac } from '../../lib/format';
-import { Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Notice, PageHeader, Segmented, Select, Skeleton, Toggle } from '../../components/ui';
+import { Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Notice, PageHeader, Segmented, Select, Skeleton, TableWrap, Toggle } from '../../components/ui';
 
 export default function Reservations() {
   const [tab, setTab] = useState<'reservations' | 'ports' | 'ipv6'>('reservations');
@@ -35,7 +35,7 @@ function Ipv6Tab() {
         {error && !rules ? <ErrorState error={error} onRetry={refetch} /> : !rules ? <div style={{ padding: 16 }}><Skeleton h={100} /></div> : !sorted.length ? (
           <Empty icon={Shield} title="No IPv6 rules">Add one only when an app needs inbound IPv6 connections.</Empty>
         ) : (
-          <div className="table-wrap" style={{ maxHeight: 520, overflowY: 'auto' }}>
+          <TableWrap label="IPv6 firewall rules" maxHeight={520}>
             <table className="table">
               <thead><tr><th>Device</th><th className="num">Port</th><th>Protocol</th><th className="actions" /></tr></thead>
               <tbody>
@@ -57,7 +57,7 @@ function Ipv6Tab() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </Card>
       <Modal open={open} title="Add IPv6 rule" onClose={() => setOpen(false)} footer={<>
@@ -148,7 +148,7 @@ function ReservationsTab() {
         {error && !list ? <ErrorState error={error} onRetry={refetch} /> : !list ? <div style={{ padding: 16 }}><Skeleton h={100} /></div> : list.length === 0 ? (
           <Empty icon={Pin} title="No reservations">Reserve an IP for printers, servers or anything you forward ports to.</Empty>
         ) : (
-          <div className="table-wrap">
+          <TableWrap label="Reservations">
             <table className="table">
               <thead><tr><th>Description</th><th>Device</th><th>IP address</th><th>MAC address</th><th className="actions" /></tr></thead>
               <tbody>
@@ -166,7 +166,7 @@ function ReservationsTab() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </Card>
 
@@ -221,7 +221,7 @@ function PortsTab() {
         {error && !list ? <ErrorState error={error} onRetry={refetch} /> : !list ? <div style={{ padding: 16 }}><Skeleton h={100} /></div> : list.length === 0 ? (
           <Empty icon={ArrowLeftRight} title="No port forwards">Open a port only when an app or game server needs one.</Empty>
         ) : (
-          <div className="table-wrap">
+          <TableWrap label="Port forwards">
             <table className="table">
               <thead><tr><th>Name</th><th>Device IP</th><th className="num">External port</th><th className="num">Internal port</th><th>Protocol</th><th>Enabled</th><th className="actions" /></tr></thead>
               <tbody>
@@ -244,7 +244,7 @@ function PortsTab() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </Card>
 

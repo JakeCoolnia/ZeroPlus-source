@@ -11,8 +11,13 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { setupCrashHandling, describeGone, isGpuFault, pruneDumps } = require('../electron/crash.cjs');
 
+// Temporary folders made by these tests, deleted when they finish.
+const tempDirs = [];
+const tempDir = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); tempDirs.push(d); return d; };
+test.after(() => { for (const d of tempDirs) fs.rmSync(d, { recursive: true, force: true }); });
+
 function fakes({ accel = true } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zp-crash-'));
+  const dir = tempDir('zp-crash-');
   const app = new EventEmitter();
   app.paths = {};
   app.getPath = () => dir;
@@ -93,7 +98,7 @@ test('a crashed page is logged and reloaded, but not in a loop', async () => {
 });
 
 test('old and excess crash dumps are pruned', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zp-dumps-'));
+  const dir = tempDir('zp-dumps-');
   const reports = path.join(dir, 'reports');
   fs.mkdirSync(reports, { recursive: true });
   const now = Date.now();

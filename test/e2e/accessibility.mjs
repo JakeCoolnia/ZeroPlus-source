@@ -1,6 +1,6 @@
 // Accessibility: axe-core (WCAG 2.1 A and AA rules) on every page of the demo network, in the dark
 // and light themes, plus the open device panel, the bell, quick search and the tray quick view.
-// Usage: node accessibility.mjs [--report]   (--report lists every finding, not just the summary)
+// Usage: node accessibility.mjs [--report]   (--report lists every finding even when it passes)
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -59,6 +59,19 @@ for (const theme of ['dark', 'light']) {
   await run(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true`); await wait(400);
 }
 
+// The smallest window Zero+ allows (1040 × 660): scroll areas appear that a big screen never shows.
+await send('Emulation.setDeviceMetricsOverride', { width: 1040, height: 660, deviceScaleFactor: 1, mobile: false });
+await wait(500);
+{
+  const labels = await run(`[...document.querySelectorAll('.nav-item span:not(.nav-count)')].map((s) => s.textContent)`);
+  for (const l of labels) {
+    await run(`[...document.querySelectorAll('.nav-item')].find((x) => x.querySelector('span')?.textContent === ${JSON.stringify(l)}).click(), true`);
+    await wait(900);
+    record(`small window/${l}`, await axeRun());
+  }
+}
+await send('Emulation.clearDeviceMetricsOverride');
+
 // The tray quick view (a separate window).
 await run(`window.meshdeck.quick?.open?.(true).then(() => true) ?? true`); await wait(3000);
 const qv = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find((p) => p.type === 'page' && /#quick/.test(p.url));
@@ -78,7 +91,7 @@ await setPrefs({ theme: 'dark' });
 const all = [...findings.values()];
 const byRule = {};
 for (const f of all) (byRule[f.rule] ??= { impact: f.impact, help: f.help, count: 0 }).count++;
-if (REPORT) for (const f of all) console.log(`[${f.impact}] ${f.rule}  ${f.target}\n   ${f.summary}\n   ${f.html}\n   on: ${[...f.where].slice(0, 6).join(', ')}${f.where.size > 6 ? ` (+${f.where.size - 6})` : ''}`);
+if (REPORT || all.length) for (const f of all) console.log(`[${f.impact}] ${f.rule}  ${f.target}\n   ${f.summary}\n   ${f.html}\n   on: ${[...f.where].slice(0, 6).join(', ')}${f.where.size > 6 ? ` (+${f.where.size - 6})` : ''}`);
 console.log(JSON.stringify({ problems: all.length, byRule }, null, 1));
 ws.close();
 process.exit(all.length ? 1 : 0);

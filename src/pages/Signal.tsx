@@ -4,7 +4,7 @@ import { eeroMore } from '../lib/api';
 import { useQuery } from '../lib/query';
 import { QUALITY, band, deviceName, isOnline, signalBars, signalDbm } from '../lib/format';
 import { signalHistory, sparkPath } from '../lib/signalHistory';
-import { Badge, Card, Empty, Meter, PageHeader, SignalBars, Skeleton, StatusDot } from '../components/ui';
+import { Badge, Card, Empty, Meter, PageHeader, SignalBars, Skeleton, StatusDot, TableWrap } from '../components/ui';
 import { DeviceIcon } from '../components/DeviceIcon';
 
 /** A device's link score 0–100 from eero's connectivity.score (0–1) or score_bars (0–5). */
@@ -155,7 +155,7 @@ export default function SignalPage() {
 
       <Card title="Every wireless device" icon={Wifi} subtitle="Weakest first" pad={false}>
         {!devices ? <div style={{ padding: 16 }}><Skeleton h={120} /></div> : (
-          <div className="table-wrap">
+          <TableWrap label="Every wireless device">
             <table className="table">
               <thead><tr><th>Device</th><th>Connected to</th><th>Band</th><th>Quality</th><th className="num">Signal</th><th className="num">Link rate</th><th>Last 48 h (on this PC)</th></tr></thead>
               <tbody>
@@ -172,7 +172,7 @@ export default function SignalPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </Card>
     </div>
