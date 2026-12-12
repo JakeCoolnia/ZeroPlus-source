@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { History } from 'lucide-react';
+import { ExternalLink, History } from 'lucide-react';
 import { useApp } from '../state';
 import { appApi } from '../lib/api';
 import { KINDS, KIND_ORDER, RELEASES, releasesSince, type Release } from '../lib/releases';
@@ -30,6 +30,23 @@ function ReleaseBlock({ r, latest }: { r: Release; latest?: boolean }) {
   );
 }
 
+/** The version whose update pop-up opens with the thank-you card. */
+export const THANKS_VERSION = '1.4.5';
+const SITE = 'https://jclabs.pages.dev';
+
+/** A one-off thank-you to everyone using Zero+, shown above the changes in the 1.4.5 update pop-up. */
+function ThanksCard() {
+  return (
+    <section className="wn-thanks" aria-labelledby="wn-thanks-title">
+      <h3 id="wn-thanks-title">💙 Thank you!</h3>
+      <p>A big thank you to everyone using Zero+. I started it as a small app to look after my own eero network, and every download, bug report, idea and kind word since has helped make it better. Your support means a lot and it keeps me building.</p>
+      <p>Zero+ is one of a few free apps I make under <b>JC Labs</b>. If you like it, check out my other apps at <b>jclabs.pages.dev</b>, like <b>DriverDuel</b>, which lets you test two graphics drivers side by side on your PC. More are on the way.</p>
+      <p>Thanks again for being here.<br /><span className="wn-thanks-sign">— Jake Coolnia</span></p>
+      <Button icon={ExternalLink} onClick={() => { appApi.openExternal(SITE).catch(() => {}); }}>Visit jclabs.pages.dev</Button>
+    </section>
+  );
+}
+
 /**
  * The update catalog. In "update" mode it lists every version since the one you last saw;
  * in "history" mode it lists every version.
@@ -55,6 +72,7 @@ export function WhatsNewDialog({ releases, mode, version, onClose }: { releases:
           </div>
         </header>
         <div className="wn-body">
+          {mode === 'update' && version === THANKS_VERSION && <ThanksCard />}
           {list.map((r, i) => <ReleaseBlock key={r.version} r={r} latest={i === 0 && r.version === version} />)}
         </div>
         <footer className="modal-foot">

@@ -18,9 +18,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 await send('Runtime.enable');
 
 const setPrefs = (p) => run(`window.meshdeck.app.setPrefs(${JSON.stringify(p)}).then(() => true)`);
-const enterDemo = async () => {
+const closeWhatsNew = () => run(`[...document.querySelectorAll('.wn-modal button')].find(b => /Got it|Close/.test(b.textContent))?.click(), true`);
+const enterDemo = async ({ keepWhatsNew = false } = {}) => {
   await run(`location.reload(), true`); await wait(2500);
-  await run(`(async () => { [...document.querySelectorAll('button')].find(b => /demo network/i.test(b.textContent))?.click(); await new Promise(r => setTimeout(r, 2500)); [...document.querySelectorAll('.wn-modal button')].find(b => /Got it|Close/.test(b.textContent))?.click(); return true; })()`);
+  await run(`(async () => { [...document.querySelectorAll('button')].find(b => /demo network/i.test(b.textContent))?.click(); await new Promise(r => setTimeout(r, 2500)); return true; })()`);
+  if (!keepWhatsNew) await closeWhatsNew();
   await wait(800);
 };
 const inject = () => run(`window.axe ? true : (eval(${JSON.stringify(axeSource)}), true)`);
@@ -39,7 +41,13 @@ const record = (where, violations) => {
 };
 
 for (const theme of ['dark', 'light']) {
-  await setPrefs({ theme, lastSeenVersion: '9.9.9' }); await enterDemo(); await inject();
+  // The update pop-up (with any thank-you card), as someone updating from the last version sees it.
+  await setPrefs({ theme, lastSeenVersion: '1.4.4' }); await enterDemo({ keepWhatsNew: true }); await inject();
+  record(`${theme}/update pop-up`, await axeRun());
+  await run(`[...document.querySelectorAll('.wn-modal button')].find(b => /Earlier versions/.test(b.textContent))?.click(), true`); await wait(500);
+  record(`${theme}/update pop-up, every version`, await axeRun());
+  await closeWhatsNew(); await wait(500);
+  await setPrefs({ lastSeenVersion: '9.9.9' });
   const labels = await run(`[...document.querySelectorAll('.nav-item span:not(.nav-count)')].map((s) => s.textContent)`);
   for (const l of labels) {
     await run(`[...document.querySelectorAll('.nav-item')].find((x) => x.querySelector('span')?.textContent === ${JSON.stringify(l)}).click(), true`);

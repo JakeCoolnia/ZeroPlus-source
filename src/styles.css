@@ -94,6 +94,8 @@
 /* ---------- Light ---------- */
 :root[data-theme='light'] {
   --good-text: #036b4a; /* 4.5:1 or better on white and on green badges */
+  --accent-text: #1f62a8; /* accent for small text: 4.5:1 or better on white and on accent badges */
+  --warn-text: #92400e; /* amber for small text: 4.5:1 or better on amber badges */
   color-scheme: light;
   --bg: #f3f5f9;
   --bg-2: #eceff5;
@@ -151,6 +153,8 @@
   --accent-line: color-mix(in srgb, var(--accent) 38%, transparent);
   --good-soft: color-mix(in srgb, var(--good) 13%, transparent);
   --good-text: var(--good); /* green for small text (darker in the light theme) */
+  --accent-text: var(--accent);
+  --warn-text: var(--warn);
   --warn-soft: color-mix(in srgb, var(--warn) 13%, transparent);
   --bad-soft: color-mix(in srgb, var(--bad) 13%, transparent);
 }
@@ -351,7 +355,7 @@ svg.brand-mark { display: block; flex-shrink: 0; background: none; border-radius
 .badge-good { color: var(--good-text); background: var(--good-soft); border-color: color-mix(in srgb, var(--good) 28%, transparent); }
 .badge-warn { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 28%, transparent); }
 .badge-bad { color: var(--bad); background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 28%, transparent); }
-.badge-accent { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
+.badge-accent { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-line); }
 .badge-beta { color: var(--beta-text); background: rgba(167, 139, 250, 0.12); border-color: rgba(167, 139, 250, 0.3); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; cursor: help; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
 .dot-good { background: var(--good); box-shadow: 0 0 0 3px var(--good-soft); }
@@ -804,18 +808,24 @@ form > .login-foot:has(svg) { display: flex; gap: 8px; align-items: flex-start; 
 .wn-hero h2 { font-size: 19px; font-weight: 680; }
 .wn-hero p { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .wn-body { overflow-y: auto; padding: 6px 24px 18px; flex: 1; }
+.wn-thanks { margin: 16px 0 6px; padding: 16px 18px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: linear-gradient(135deg, var(--accent-soft), color-mix(in srgb, #a78bfa 10%, transparent)); }
+.wn-thanks h3 { font-size: 15.5px; font-weight: 680; margin-bottom: 8px; }
+.wn-thanks p { font-size: 13px; line-height: 1.55; color: var(--text); margin: 0 0 8px; }
+.wn-thanks p b { font-weight: 640; }
+.wn-thanks-sign { color: var(--muted); }
+.wn-thanks .btn { margin-top: 4px; }
 .wn-release { padding: 16px 0; border-top: 1px solid var(--line); }
 .wn-release:first-child { border-top: 0; }
 .wn-release-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .wn-release-head b { font-size: 14.5px; font-weight: 640; }
-.wn-release-head .wn-date { margin-left: auto; color: var(--faint); font-size: 12px; }
+.wn-release-head .wn-date { margin-left: auto; color: var(--muted); font-size: 12px; }
 .wn-group + .wn-group { margin-top: 12px; }
 .wn-group-title { margin-bottom: 6px; }
 .wn-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 650; letter-spacing: 0.02em; }
-.wn-new .wn-chip { background: var(--accent-soft); color: var(--accent); }
-.wn-improved .wn-chip { background: var(--good-soft); color: var(--good); }
+.wn-new .wn-chip { background: var(--accent-soft); color: var(--accent-text); }
+.wn-improved .wn-chip { background: var(--good-soft); color: var(--good-text); }
 .wn-changed .wn-chip { background: color-mix(in srgb, #a78bfa 16%, transparent); color: color-mix(in srgb, #a78bfa 75%, var(--text)); }
-.wn-fixed .wn-chip { background: var(--warn-soft); color: var(--warn); }
+.wn-fixed .wn-chip { background: var(--warn-soft); color: var(--warn-text); }
 .wn-group ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .wn-group li { position: relative; padding-left: 16px; font-size: 13px; line-height: 1.5; }
 .wn-group li::before { content: ''; position: absolute; left: 2px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); }

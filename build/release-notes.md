@@ -16,6 +16,6 @@ SHA-256 of `ZeroPlus-Setup-1.4.5.exe` (also shown next to the file below):
 ```
 SHA256_PLACEHOLDER
 ```
-In PowerShell, in the folder you downloaded to, run `Get-FileHash .ZeroPlus-Setup-1.4.5.exe -Algorithm SHA256` and check it matches. If it doesn't, don't run the file. More in [Privacy and security](https://github.com/JakeCoolnia/ZeroPlus#️-privacy-and-security).
+In PowerShell, in the folder you downloaded to, run `Get-FileHash .\ZeroPlus-Setup-1.4.5.exe -Algorithm SHA256` and check it matches. If it doesn't, don't run the file. More in [Privacy and security](https://github.com/JakeCoolnia/ZeroPlus#️-privacy-and-security).
 
 > Zero+ is an unofficial app and isn't made, endorsed or supported by eero or Amazon. It comes with no warranty.
