@@ -34,8 +34,8 @@ await run(`${H} btn(/demo network/i)?.click(); await W(2500); return 1`);
 const wn = await run(`const m = document.querySelector('.wn-modal'); return m && { title: m.querySelector('h2').textContent, versions: [...m.querySelectorAll('.wn-release-head .badge')].map(b => b.textContent), chips: [...m.querySelectorAll('.wn-chip')].map(c => c.textContent.trim()) }`);
 check(`What’s new shows ${CURRENT} after updating from 1.2.0`, wn?.title === `Zero+ updated to ${CURRENT}` && wn.versions[0] === `v${CURRENT}` && !wn.versions.includes('v1.2.0'), wn);
 check('What’s new has New and Improved groups', wn && ['✨ New', '🚀 Improved'].every((c) => wn.chips.includes(c)), wn?.chips);
-const thanks = await run(`const t = document.querySelector('.wn-modal .wn-thanks'); return t && { first: t === document.querySelector('.wn-body').firstElementChild, sign: t.querySelector('.wn-thanks-sign')?.textContent, site: [...t.querySelectorAll('button')].some((b) => /jclabs\\.pages\\.dev/.test(b.textContent)) }`);
-check('1.4.5 update pop-up opens with the thank-you card and a link to jclabs.pages.dev', CURRENT !== '1.4.5' || (thanks?.first && thanks.sign === '— Jake Coolnia' && thanks.site), thanks);
+const thanks = await run(`const t = document.querySelector('.wn-modal .wn-thanks'); return t && { first: t === document.querySelector('.wn-body').firstElementChild, sign: t.querySelector('.wn-thanks-sign')?.textContent, downloads: /passed 150 downloads/.test(t.textContent), site: [...t.querySelectorAll('button')].some((b) => /jclabs\\.pages\\.dev/.test(b.textContent)) }`);
+check('1.4.5 update pop-up opens with the thank-you card and a link to jclabs.pages.dev', CURRENT !== '1.4.5' || (thanks?.first && thanks.sign === '— Jake Coolnia' && thanks.site && thanks.downloads), thanks);
 await shot('1-whats-new');
 await run(`${H} btn(/Got it/, document.querySelector('.wn-modal'))?.click(); await W(300); return 1`);
 

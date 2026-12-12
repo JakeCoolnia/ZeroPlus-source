@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: JakeCoolnia.ZeroPlus
+PackageVersion: 1.4.5
+InstallerLocale: en-US
+MinimumOSVersion: 10.0.17763.0
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+UpgradeBehavior: install
+ReleaseDate: 2026-12-12
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/JakeCoolnia/ZeroPlus/releases/download/v1.4.5/ZeroPlus-Setup-1.4.5.exe
+    InstallerSha256: DF92C703D7BFA6338309AE738B80F180C7446DE1084C610B32DBCBF3AE386A12
+ManifestType: installer
+ManifestVersion: 1.9.0
