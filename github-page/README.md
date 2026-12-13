@@ -41,11 +41,23 @@
 
 ## ✨ Highlights
 
-| | | |
-|:---:|:---:|:---:|
-| 🗺️ **Live network map**<br><sub>See exactly how every device connects, and how well</sub> | 📈 **eeroOS update progress**<br><sub>Each eero's progress and the time left, even overnight</sub> | ⏱️ **Timed pauses**<br><sub>Pause a device or profile for an hour, or until 7 am</sub> |
-| ⚙️ **Every setting explained**<br><sub>Plain-English help and a recommendation for each</sub> | 🩺 **Guided troubleshooting**<br><sub>A health check and step-by-step fixes</sub> | 🔔 **Desktop alerts**<br><sub>Outages, new devices, arrivals, slow internet and more</sub> |
-| 🪟 **Tray quick view**<br><sub>Your network at a glance without opening the window</sub> | 🔐 **Private by design**<br><sub>Encrypted sign-in, no Zero+ server, no tracking</sub> | 🧪 **Demo mode**<br><sub>Try every screen with a sample network first</sub> |
+<table>
+  <tr>
+    <td align="center" width="33%">🗺️ <b>Live network map</b><br><sub>See exactly how every device connects, and how well</sub></td>
+    <td align="center" width="33%">📈 <b>eeroOS update progress</b><br><sub>Each eero's progress and the time left, even overnight</sub></td>
+    <td align="center" width="33%">⏱️ <b>Timed pauses</b><br><sub>Pause a device or profile for an hour, or until 7 am</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">⚙️ <b>Every setting explained</b><br><sub>Plain-English help and a recommendation for each</sub></td>
+    <td align="center" width="33%">🩺 <b>Guided troubleshooting</b><br><sub>A health check and step-by-step fixes</sub></td>
+    <td align="center" width="33%">🔔 <b>Desktop alerts</b><br><sub>Outages, new devices, arrivals, slow internet and more</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">🪟 <b>Tray quick view</b><br><sub>Your network at a glance without opening the window</sub></td>
+    <td align="center" width="33%">🔐 <b>Private by design</b><br><sub>Encrypted sign-in, no Zero+ server, no tracking</sub></td>
+    <td align="center" width="33%">🧪 <b>Demo mode</b><br><sub>Try every screen with a sample network first</sub></td>
+  </tr>
+</table>
 
 Plus device timelines and notes, a guest Wi‑Fi timer, data usage charts, an internet outage log, automatic speed tests, Wake-on-LAN, backup and restore, quick search (Ctrl+K), and dark, light and OLED themes. Zero+ updates itself.
 
@@ -353,7 +365,7 @@ flowchart LR
 
 ### 🔑 How each sign-in works
 
-| | What you type | Where you type it | What Zero+ keeps |
+| Sign in with | What you type | Where you type it | What Zero+ keeps |
 |---|---|---|---|
 | **Email or mobile** | A one-time code from eero | In Zero+ | The eero session |
 | **Amazon** | Your Amazon password and any two-step code | Amazon's own page, in a private window | The eero session (no Amazon token is kept) |
@@ -402,7 +414,7 @@ Zero+ checks GitHub for a new version at launch and every 4 hours, downloads it 
 - Download Zero+ only from the [releases page](https://github.com/JakeCoolnia/ZeroPlus/releases/latest). Each file there shows its **sha256** fingerprint (it's also in the release notes). To check your download hasn't been changed, run this in PowerShell in the folder you downloaded to and check that the two match:
 
   ```powershell
-  Get-FileHash .\ZeroPlus-Setup-*.exe -Algorithm SHA256
+  Get-FileHash ZeroPlus*.exe
   ```
 
   Upper or lower case doesn't matter. If they don't match, don't run the file.
