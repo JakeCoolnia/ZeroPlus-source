@@ -2,8 +2,9 @@
 // (its own temp data folder, so it never touches your settings or sign-in).
 // Usage: npm run build, then  node github-page/capture-screenshots.mjs [outDir]
 //   outDir defaults to github-page/docs/screenshots
+// Every PNG is then shrunk with oxipng, which is lossless: the pixels stay exactly the same.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -68,6 +69,30 @@ function apng(pngs, delayMs) {
   return Buffer.concat(parts);
 }
 
+// Lossless PNG compression (oxipng, as WebAssembly). Screenshots from Chromium come out about 40%
+// bigger than they need to be. Returns the smaller of the two.
+let oxipng;
+async function shrink(png) {
+  if (!oxipng) {
+    const mod = await import('@jsquash/oxipng/optimise.js');
+    await mod.init(readFileSync(createRequire(import.meta.url).resolve('@jsquash/oxipng/codec/pkg/squoosh_oxipng_bg.wasm')));
+    oxipng = mod.default;
+  }
+  const small = Buffer.from(await oxipng(png, { level: 4, interlace: false, optimiseAlpha: false }));
+  return small.length < png.length ? small : png;
+}
+// The tour joins frames by copying their IHDR and IDAT chunks only, so a frame can use its shrunk
+// version only if oxipng kept the same format (size, bit depth, colour type) and added no palette.
+const header = (png) => png.subarray(8, 33);
+const shrinkFrames = async (frames) => {
+  const small = [];
+  for (const f of frames) small.push(await shrink(f));
+  const palette = (png) => { const p = png.indexOf('PLTE', 8, 'latin1'); return p !== -1 && p < png.indexOf('IDAT', 8, 'latin1'); };
+  const same = small.every((s, i) => header(s).equals(header(frames[i])) && !palette(s));
+  return same ? small : frames;
+};
+const saved = [];
+
 let target;
 for (let i = 0; i < 60 && !target; i++) { try { target = (await pages()).find((p) => p.url.includes('index.html')); } catch { /* starting */ } if (!target) await wait(500); }
 const main = await connect(target);
@@ -88,6 +113,7 @@ const shot = async (name, c = main) => {
   await wait(900);
   const r = await c.send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(path.join(out, `${name}.png`), Buffer.from(r.result.data, 'base64'));
+  saved.push(name);
   console.log('saved', name);
 };
 
@@ -171,7 +197,7 @@ try {
   await frame(`await nav('Overview'); key('k', { ctrlKey: true }); await W(500); const i = document.querySelector('.kbar input');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'dns'); i.dispatchEvent(new Event('input', { bubbles: true })); await W(600)`);
   await main.run(`await closeAll(); return 1`);
-  writeFileSync(path.join(out, 'tour.png'), apng(frames, 2200));
+  writeFileSync(path.join(out, 'tour.png'), apng(await shrinkFrames(frames), 2200));
   console.log('saved tour', frames.length, 'frames');
   await main.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: SCALE, mobile: false });
 
@@ -196,3 +222,13 @@ try {
   await wait(1500);
   rmSync(data, { recursive: true, force: true });
 }
+
+// Shrink the still screenshots now that the app is closed (oxipng takes a few seconds each).
+let before = 0, after = 0;
+for (const name of saved) {
+  const file = path.join(out, `${name}.png`);
+  const png = readFileSync(file), small = await shrink(png);
+  if (small !== png) writeFileSync(file, small);
+  before += png.length; after += small.length;
+}
+if (saved.length) console.log(`shrank ${saved.length} screenshots losslessly: ${(before / 1048576).toFixed(1)} MB -> ${(after / 1048576).toFixed(1)} MB`);
