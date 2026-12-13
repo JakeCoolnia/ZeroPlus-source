@@ -43,19 +43,23 @@
 
 <table>
   <tr>
-    <td align="center" width="33%">🗺️ <b>Live network map</b><br><sub>See exactly how every device connects, and how well</sub></td>
-    <td align="center" width="33%">📈 <b>eeroOS update progress</b><br><sub>Each eero's progress and the time left, even overnight</sub></td>
-    <td align="center" width="33%">⏱️ <b>Timed pauses</b><br><sub>Pause a device or profile for an hour, or until 7 am</sub></td>
+    <td align="center" width="50%">🗺️ <b>Live network map</b><br><sub>See exactly how every device connects, and how well</sub></td>
+    <td align="center" width="50%">📈 <b>eeroOS update progress</b><br><sub>Each eero's progress and the time left, even overnight</sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%">⚙️ <b>Every setting explained</b><br><sub>Plain-English help and a recommendation for each</sub></td>
-    <td align="center" width="33%">🩺 <b>Guided troubleshooting</b><br><sub>A health check and step-by-step fixes</sub></td>
-    <td align="center" width="33%">🔔 <b>Desktop alerts</b><br><sub>Outages, new devices, arrivals, slow internet and more</sub></td>
+    <td align="center" width="50%">⏱️ <b>Timed pauses</b><br><sub>Pause a device or profile for an hour, or until 7 am</sub></td>
+    <td align="center" width="50%">⚙️ <b>Every setting explained</b><br><sub>Plain-English help and a recommendation for each</sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%">🪟 <b>Tray quick view</b><br><sub>Your network at a glance without opening the window</sub></td>
-    <td align="center" width="33%">🔐 <b>Private by design</b><br><sub>Encrypted sign-in, no Zero+ server, no tracking</sub></td>
-    <td align="center" width="33%">🧪 <b>Demo mode</b><br><sub>Try every screen with a sample network first</sub></td>
+    <td align="center" width="50%">🩺 <b>Guided troubleshooting</b><br><sub>A health check and step-by-step fixes</sub></td>
+    <td align="center" width="50%">🔔 <b>Desktop alerts</b><br><sub>Outages, new devices, arrivals, slow internet and more</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">🪟 <b>Tray quick view</b><br><sub>Your network at a glance without opening the window</sub></td>
+    <td align="center" width="50%">🔐 <b>Private by design</b><br><sub>Encrypted sign-in, no Zero+ server, no tracking</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">🧪 <b>Demo mode</b><br><sub>Try every screen with a sample network first</sub></td>
   </tr>
 </table>
 
