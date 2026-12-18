@@ -196,6 +196,7 @@ function EeroFirmware({ e }: { e: any }) {
   );
 }
 import { DeviceIcon } from '../components/DeviceIcon';
+import { ScheduledRestartCard } from '../components/ScheduledRestart';
 
 export default function Eeros() {
   const { nid } = useApp();
@@ -268,6 +269,8 @@ export default function Eeros() {
           })}
         </div>
       )}
+
+      {eeros && eeros.length > 0 && <ScheduledRestartCard />}
 
       <Drawer open={!!detail} title={detail?.location ?? 'eero'} onClose={() => setDetail(null)}>
         {detail && <EeroManage e={eeros?.find((x) => x.url === detail.url) ?? detail} />}

@@ -59,6 +59,7 @@ try {
   failed += run('timed-pause.mjs') ? 1 : 0;
   failed += run('release-1-4-3.mjs') ? 1 : 0;
   failed += run('release-1-4-4.mjs') ? 1 : 0;
+  failed += run('release-1-4-6.mjs') ? 1 : 0;
   failed += run('accessibility.mjs') ? 1 : 0;
   failed += run('crash-recovery.mjs', data) ? 1 : 0; // last: it crashes processes on purpose
 } catch (e) {

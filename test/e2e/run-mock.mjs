@@ -239,6 +239,68 @@ try {
   check('Install again: every eero updates, and Zero+ says so once with the time it took', end2?.result === 'done' && /^All 3 eeros are on 7\.7\.0\. It took \d+ min\.$/.test(doneAlert?.body ?? ''), { end2, doneAlert });
   await c.run(`await window.meshdeck.updateRun.dismiss(); return 1`);
 
+  // 5e. New-device alert buttons (1.4.6): one device joins, its alert has Pause it / Show device.
+  // Pause it pauses it through eero, and the confirmation's Unpause turns it back on.
+  const notes = async () => (await c.run(`return (await window.meshdeck.test.notifications()).data`)) ?? [];
+  const press = (i, b) => c.run(`await window.meshdeck.test.pressButton(${i}, ${b}); return 1`);
+  const count0 = await c.run(`return (await window.meshdeck.request('GET', '/2.2/networks/${nid}/devices')).data.length`);
+  const newName = `Test device ${count0 + 1}`;
+  await ctl('scale', { devices: count0 + 1 });
+  // A fresh list (the background check reuses one fetched in the last minute, like the one above).
+  await c.run(`await window.meshdeck.request('GET', '/2.2/networks/${nid}/devices'); await window.meshdeck.app.checkNow(); return 1`);
+  await wait(1000);
+  const joined = (await notes()).find((n) => n.title === 'New device joined' && n.body.includes(newName));
+  check('New device alert: has Pause it and Show device buttons', joined && joined.buttons.join() === 'Pause it,Show device', { joined, all: (await notes()).map((n) => n.title) });
+  if (joined) {
+    await press(joined.i, 1);
+    const shown = await c.run(`${H} const d = await until(() => document.querySelector('.drawer'), 6000); return { page: document.querySelector('.page-header h1')?.textContent, drawer: d?.textContent?.slice(0, 200) }`);
+    check('…Show device opens Zero+ on that device’s panel', shown.page === 'Devices' && (shown.drawer ?? '').includes(newName), shown);
+    await c.run(`${H} await closeAll(); return 1`);
+    const putsBefore = (await mockLog()).length;
+    await press(joined.i, 0);
+    await wait(800);
+    const pausePuts = (await mockLog()).slice(putsBefore).filter((e) => e.method === 'PUT' && /\/devices\//.test(e.path));
+    const paused = (await notes()).find((n) => n.title === `Paused ${newName}`);
+    const state1 = await c.run(`return (await window.meshdeck.request('GET', '/2.2/networks/${nid}/devices')).data.find(d => d.nickname === '${newName}')?.paused`);
+    check('…Pause it pauses the device through eero, and the confirmation has Unpause', pausePuts.some((e) => e.body?.paused === true) && state1 === true && paused?.buttons.join() === 'Unpause', { pausePuts, state1, paused });
+    if (paused) await press(paused.i, 0);
+    await wait(800);
+    const state2 = await c.run(`return (await window.meshdeck.request('GET', '/2.2/networks/${nid}/devices')).data.find(d => d.nickname === '${newName}')?.paused`);
+    const back = (await notes()).find((n) => n.title === `${newName} is back online`);
+    const hist = await c.run(`return (await window.meshdeck.alerts.list()).data.items.map(a => a.title)`);
+    check('…Unpause turns it back on, and both are in the bell’s history', state2 === false && !!back && hist.includes(`Paused ${newName}`) && hist.includes(`${newName} is back online`), { state2, back, hist: hist.slice(0, 5) });
+  }
+
+  // 5f. Scheduled restart (1.4.6): a heads-up with "Skip this time", the restart through eero, the
+  // eeros followed until every one is back, "eero offline" alerts held meanwhile, and the result on
+  // the eeros page. A second one the same day is skipped. (Test copies can set a restart seconds ahead.)
+  await ctl('restart', { durationMs: 30_000, stuck: null });
+  const eeroAlerts0 = (await alertKinds()).filter((a) => a.kind === 'eero').length;
+  await c.run(`await window.meshdeck.test.restartAt(8000); return 1`);
+  await wait(1500);
+  const warn = (await notes()).find((n) => n.title.startsWith('Restarting your eeros at '));
+  check('Scheduled restart: a heads-up alert first, with Skip this time', warn?.buttons.join() === 'Skip this time', { warn, all: (await notes()).slice(-3) });
+  await wait(9000);
+  const rebooted = (await mockLog()).some((e) => e.method === 'POST' && e.path === `/2.2/networks/${nid}/reboot`);
+  const running = await c.run(`return (await window.meshdeck.restart.status()).data`);
+  check('…restarts the network through eero on time, and follows it', rebooted && running?.running === true, { rebooted, running });
+  await wait(6000);
+  await c.run(`await window.meshdeck.app.checkNow(); return 1`); // the monitor sees eeros offline mid-restart
+  let rs = null;
+  for (let i = 0; i < 30 && !(rs?.history?.[0]?.result === 'ok'); i++) { await wait(3000); rs = await c.run(`return (await window.meshdeck.restart.status()).data`); }
+  const backAlert = (await notes()).find((n) => n.title === 'All eeros are back online');
+  const eeroAlerts1 = (await alertKinds()).filter((a) => a.kind === 'eero').length;
+  check('…says when every eero is back, with how long it took', rs?.history?.[0]?.result === 'ok' && /^The scheduled restart took \d+ (seconds|min)\.$/.test(backAlert?.body ?? ''), { rs, backAlert });
+  check('…and no “eero offline/back” alerts from the restart', eeroAlerts1 === eeroAlerts0, { eeroAlerts0, eeroAlerts1 });
+  const card = await c.run(`${H} await closeAll(); await nav('eeros'); await until(() => document.querySelector('.restart-history-title'), 5000); return [...document.querySelectorAll('.card')].find(x => /Scheduled restart/.test(x.textContent))?.textContent`);
+  check('…and the eeros page lists it under Recent restarts', /Recent restarts/.test(card ?? '') && /All eeros back in/.test(card ?? ''), card?.slice(0, 300));
+  const logBefore = (await mockLog()).length;
+  await c.run(`await window.meshdeck.test.restartAt(2000); return 1`);
+  await wait(4000);
+  const again = await c.run(`return (await window.meshdeck.restart.status()).data`);
+  const reboots2 = (await mockLog()).slice(logBefore).filter((e) => e.path.endsWith('/reboot')).length;
+  check('A second scheduled restart the same day is skipped', reboots2 === 0 && again?.history?.[0]?.reason === 'Already restarted today', { reboots2, again: again?.history?.[0] });
+
   // 6. A 500-device network.
   await ctl('scale', { devices: 500 });
   const big = await c.run(`${H}

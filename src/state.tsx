@@ -6,6 +6,7 @@ import { clearCache, clearSavedData, invalidate, useQuery } from './lib/query';
 import { resetDemo } from './lib/demo';
 import { applyTheme, onSystemThemeChange } from './lib/theme';
 import { resetNotes } from './lib/notes';
+import { requestFocus } from './lib/focus';
 
 export type AuthState = 'loading' | 'signedOut' | 'signedIn';
 export interface ToastAction { label: string; run(): void }
@@ -17,7 +18,7 @@ const DEFAULT_PREFS: Prefs = {
   accent: 'blue', theme: 'dark', accentCustom: '', lastSeenVersion: '', confirmDangerous: true, lastNetworkId: null, planDown: 0, planUp: 0, planName: '',
   keepInTray: true, startAtLogin: false, alertsEnabled: true, alertInternet: true, alertEeroOffline: true, alertNewDevice: true,
   alertPresence: true, alertDataCap: true, alertSlowSpeed: true, slowSpeedPct: 50, alertEeroUpdate: true, weeklySummary: true, watched: [], alertDeviceData: true, dataAlerts: [], capGB: 0, capResetDay: 1,
-  quietHours: false, quietStart: '22:00', quietEnd: '07:00', quietAllowInternet: true, speedSchedule: 0,
+  quietHours: false, quietStart: '22:00', quietEnd: '07:00', quietAllowInternet: true, speedSchedule: 0, restartDay: 'off', restartTime: '04:00',
   historyDays: 90, hardwareAcceleration: true, trayClick: 'quick', gpuAutoDisabledAt: '',
 };
 
@@ -58,10 +59,22 @@ const UiContext = createContext<UiCtx>(null as any);
 export const useApp = () => useContext(AppContext);
 export const useUi = () => useContext(UiContext);
 
+/**
+ * Where an alert points: a page ("devices"), or a page and something to select on it
+ * ("devices~aa:bb:cc:dd:ee:ff" opens that device's panel). Returns the page, or null.
+ */
+const TARGET_RE = /^([a-z-]+)(?:~([0-9a-f:.-]{12,17}))?$/i;
+export function openTarget(target: string): string | null {
+  const m = TARGET_RE.exec(decodeURIComponent(target));
+  if (!m) return null;
+  if (m[2]) requestFocus(m[1], m[2]);
+  return m[1];
+}
+
 const readPage = () => {
   // Opened from an alert: the page comes in the address (#devices), once.
-  const hash = location.hash.replace('#', '');
-  if (/^[a-z-]+$/.test(hash)) { history.replaceState(null, '', location.pathname + location.search); return hash; }
+  const page = openTarget(location.hash.replace('#', ''));
+  if (page) { history.replaceState(null, '', location.pathname + location.search); return page; }
   try { return localStorage.getItem('meshdeck.page') || 'overview'; } catch { return 'overview'; }
 };
 
@@ -158,7 +171,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Clicking a desktop notification opens the page it's about.
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- go() is stable (useCallback with no deps)
-  useEffect(() => bridge?.app.onNavigate((p) => go(p)), []);
+  useEffect(() => bridge?.app.onNavigate((p) => { const to = openTarget(p); if (to) go(to); }), []);
 
   const signOut = useCallback(async () => {
     if (getMode() === 'live' && bridge) {
@@ -249,6 +262,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       known = new Map(l.map((t) => [t.key, t.until]));
       if (fired && getMode() === 'live') void refreshAll();
     });
+  }, [authState, nid, refreshAll]);
+
+  // Zero+'s background changed the network itself (a device paused from an alert's button, a
+  // scheduled restart): refresh straight away rather than at the next interval.
+  useEffect(() => {
+    if (authState !== 'signedIn' || !nid) return;
+    return bridge?.app.onNetworkChanged?.(() => { if (getMode() === 'live') void refreshAll(); });
   }, [authState, nid, refreshAll]);
 
   // An eeroOS update moving on (an eero restarting, coming back, the whole thing ending): show it

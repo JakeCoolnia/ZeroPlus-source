@@ -6,6 +6,8 @@ const fs = require('fs');
 const store = require('./store.cjs');
 const { EeroClient } = require('./eero-client.cjs');
 const { Monitor, anyReachable, ping, inQuietHours } = require('./monitor.cjs');
+const { createDeviceActions } = require('./device-actions.cjs');
+const { RestartSchedule } = require('./restart-schedule.cjs');
 const { drawIcon, drawIco, drawDot } = require('./icon.cjs');
 const { wakeOnLan } = require('./wol.cjs');
 const { signInWithAmazon, signInWithEeroWebsite } = require('./external-signin.cjs');
@@ -256,7 +258,7 @@ function createWindow({ page, show = true } = {}) {
   });
 
   // A page to open straight away (e.g. from clicking an alert) goes in the URL's #hash.
-  const hash = page && /^[a-z-]+$/.test(page) ? page : undefined;
+  const hash = page && TARGET_RE.test(page) ? page : undefined;
   if (DEV_URL) win.loadURL(hash ? `${DEV_URL}#${hash}` : DEV_URL);
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), hash ? { hash } : undefined);
 }
@@ -270,6 +272,8 @@ function reveal() {
   win.show();
   win.focus();
 }
+/** A page ("devices"), or a page and something to select on it ("devices~aa:bb:cc:dd:ee:ff"). */
+const TARGET_RE = /^[a-z-]+(~[0-9a-f:.-]{12,17})?$/i;
 function showWindow(page) {
   // No window (started in the tray, or let go to save memory): build one that opens on `page`.
   if (!win || win.isDestroyed()) return createWindow({ page });
@@ -280,11 +284,26 @@ function showWindow(page) {
 // Notifications are kept referenced until they close: if one is garbage-collected while it's
 // still on screen, clicking it does nothing. The cap stops the set growing without limit.
 const liveNotifications = new Set();
-function notify(title, body, page) {
+// Test copies (their own ZEROPLUS_DATA_DIR) keep what they showed, so tests can check alerts and press their buttons.
+const TEST_COPY = !!process.env.ZEROPLUS_DATA_DIR;
+const sentNotifications = [];
+/**
+ * A desktop notification. Clicking it opens `page`. `extra.buttons` ([{ text, run }]) adds buttons;
+ * `extra.device` (a new device from the monitor) adds that device's Pause it / Show device buttons.
+ */
+function notify(title, body, page, extra) {
   if (!Notification.isSupported()) return;
-  const n = new Notification({ title, body, icon: appIcon, silent: false });
+  let buttons = [];
+  try { buttons = (extra?.buttons ?? (extra?.device ? deviceActions.buttonsFor(extra.device) : [])).slice(0, 2); } catch { buttons = []; }
+  const n = new Notification({ title, body, icon: appIcon, silent: false, ...(buttons.length ? { actions: buttons.map((b) => ({ type: 'button', text: b.text })) } : {}) });
   const drop = () => liveNotifications.delete(n);
   n.on('click', () => { drop(); showWindow(page); });
+  n.on('action', (details, legacyIndex) => {
+    drop();
+    const i = typeof details?.actionIndex === 'number' ? details.actionIndex : legacyIndex;
+    try { buttons[i]?.run(); } catch (e) { console.warn('[notify] button:', e?.message); }
+  });
+  if (TEST_COPY) { sentNotifications.push({ title, body, page, buttons }); if (sentNotifications.length > 30) sentNotifications.shift(); }
   n.on('close', drop);
   n.on('failed', drop);
   liveNotifications.add(n);
@@ -405,6 +424,13 @@ const updateWatch = new UpdateWatch({
   },
   onChange: (state) => sendAll('updaterun:changed', state),
 });
+// The Pause it / Show device buttons on "New device joined" alerts. What they do goes into the
+// alert history, and open windows refresh straight away.
+const deviceActions = createDeviceActions({
+  client, notify, record,
+  show: (target) => showWindow(target),
+  onChanged: () => sendAll('app:networkChanged'),
+});
 const deviceKey = (d) => `device:${String(d?.mac ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase()}`;
 const monitor = new Monitor({
   client, store, notify, record, onStatus: setTrayStatus, onBattery: () => powerMonitor.isOnBatteryPower(),
@@ -412,7 +438,24 @@ const monitor = new Monitor({
   onNetwork: (nid, net) => { pauseTimers.observeGuest(nid, net?.guest_network?.enabled); updateWatch.observe(nid, net?.updates); },
   releaseNotes: (url) => fetchNotes(url, testApiBase()),
   // While eeroOS updates, eeros restart and phones drop off Wi‑Fi: those alerts would all be false alarms.
-  holdAlert: (kind) => ['eero', 'internet', 'presence'].includes(kind) && updateWatch.holdsAlerts(),
+  holdAlert: (kind) => ['eero', 'internet', 'presence'].includes(kind) && (updateWatch.holdsAlerts() || restartSchedule.holdsAlerts()),
+});
+
+// Scheduled eero restart ("every Sunday at 4 am"): run here, so it works with the window closed.
+// Its alerts follow the alerts switch and quiet hours, and go into the alert history.
+const restartSchedule = new RestartSchedule({
+  client, store,
+  getNid: () => monitor.networkId(store.getPrefs()),
+  notify: (title, body, page, extra) => {
+    const prefs = store.getPrefs();
+    if (!prefs.alertsEnabled) return;
+    const quiet = inQuietHours(prefs);
+    record({ kind: 'restart', title, body, page, quiet });
+    if (!quiet) notify(title, body, page, extra);
+  },
+  updateBusy: () => updateWatch.active(),
+  onChange: (status) => sendAll('restart:changed', status),
+  onNetworkChanged: () => sendAll('app:networkChanged'),
 });
 
 // ---------- Zero+'s own updates (electron/updater.cjs) ----------
@@ -460,6 +503,13 @@ function registerIpc() {
     updatesConfigured: UPDATES_CONFIGURED,
   }));
   handle('app:getPrefs', () => store.getPrefs());
+  handle('restart:status', () => restartSchedule.status());
+  if (TEST_COPY) {
+    handle('test:notifications', () => sentNotifications.map((n, i) => ({ i, title: n.title, body: n.body, page: n.page, buttons: n.buttons.map((b) => b.text) })));
+    handle('test:pressButton', async (i, b) => { await sentNotifications[Number(i)]?.buttons[Number(b)]?.run(); return true; });
+    handle('test:restartAt', (ms) => { restartSchedule.testDueAt(Date.now() + Number(ms)); return restartSchedule.status(); });
+  }
+  handle('restart:skipNext', (on) => restartSchedule.skipNext(on !== false));
   handle('app:setPrefs', (patch) => {
     const next = store.setPrefs(patch);
     updater.applyPrefs();
@@ -468,6 +518,7 @@ function registerIpc() {
     // Turning automatic speed tests on runs the first one soon, if one is due.
     if (patch && Number(patch.speedSchedule) > 0) setTimeout(() => monitor.tick().catch(() => {}), 3000);
     if (patch && 'historyDays' in patch) store.pruneHistory(next.historyDays);
+    if (patch && ('restartDay' in patch || 'restartTime' in patch)) { restartSchedule.tick(); sendAll('restart:changed', restartSchedule.status()); }
     return next;
   });
   const HEX = /^#[0-9a-f]{6}$/i;
@@ -609,10 +660,11 @@ if (!app.requestSingleInstanceLock()) {
     monitor.start();
     pauseTimers.fire(); // anything that came due while Zero+ was closed
     updateWatch.resume(); // an eeroOS update that was running when Zero+ closed
+    restartSchedule.tick(); // a scheduled restart that's due, or one that was running when Zero+ closed
     // Sleep and wake: check soon after waking (once Wi‑Fi has reconnected), and switch to a
     // slower check rhythm on battery.
     powerMonitor.on('suspend', () => monitor.pause());
-    powerMonitor.on('resume', () => { monitor.resume(15_000); setTimeout(() => { pauseTimers.fire(); updateWatch.resume(); }, 15_000); });
+    powerMonitor.on('resume', () => { monitor.resume(15_000); setTimeout(() => { pauseTimers.fire(); updateWatch.resume(); restartSchedule.tick(); }, 15_000); });
     powerMonitor.on('on-battery', () => monitor.reschedule());
     powerMonitor.on('on-ac', () => monitor.reschedule());
     app.on('activate', () => {

@@ -195,6 +195,10 @@ function seed() {
     updateRun: null as null | { start: number; dur: number; from: string; to: string; stuck: number | null; done: boolean },
     updateStuck: null as number | null,
     updateDurationMs: DEMO_UPDATE_MS,
+    // A network restart acted out over time (see stepRestart): every eero drops off, then comes back.
+    restartRun: null as null | { start: number; dur: number; stuck: number | null; done: boolean },
+    restartStuck: null as number | null,
+    restartDurationMs: 90_000,
     fwHistory: Object.fromEntries(eeros.map((e: any, i: number) => [e.url.split('/').pop(), PAST_UPDATES.map((p) => ({
       id: `fw-${i}-${p.to}`, timestamp: ago(p.daysAgo * 24 * 60), firmware_version: p.to, previous_version: p.from, status: 'completed', update_status: 'completed',
       update_type: p.type, duration_seconds: p.secs + i * 23, outcome: 'Success', failure_reason: null, finished_at: ago(p.daysAgo * 24 * 60 - Math.round((p.secs + i * 23) / 60)),
@@ -207,7 +211,12 @@ let S = seed();
 /** Demo clock: tests skip ahead with advanceDemoClock (the fake eero server does too). */
 let clockOffset = 0;
 export const demoClock = () => Date.now() + clockOffset;
-export function advanceDemoClock(ms: number) { clockOffset += Math.max(0, Number(ms) || 0); stepUpdate(); }
+export function advanceDemoClock(ms: number) { clockOffset += Math.max(0, Number(ms) || 0); stepUpdate(); stepRestart(); }
+/** Tests: how long a demo network restart takes, and one eero (by index) that doesn't come back. */
+export function demoRestartOptions(o: { stuck?: number | null; durationMs?: number }) {
+  if ('stuck' in o) S.restartStuck = o.stuck ?? null;
+  if (o.durationMs) S.restartDurationMs = Math.max(1000, o.durationMs);
+}
 /** Tests: make one eero (by index) fail to come back, set how long a demo update takes, and how long past ones took. */
 export function demoUpdateOptions(o: { stuck?: number | null; durationMs?: number; pastSecs?: number }) {
   if ('stuck' in o) S.updateStuck = o.stuck ?? null;
@@ -219,6 +228,23 @@ export const demoManifest = () => clone(DEMO_MANIFEST);
 export const demoUpdateSecs = () => Math.round((S.updateDurationMs * 0.92) / 1000);
 /** The fake eero server serves the release notes itself, so it points the demo network at its own copy. */
 export function setDemoManifestUrl(url: string) { manifestUrl = url; (S.network.updates as any).manifest_resource = url; }
+
+/**
+ * A network restart in progress: every eero goes offline at once, then each comes back in turn.
+ * A "stuck" eero stays offline (until much later, the way a broken eero looks).
+ */
+function stepRestart() {
+  const r = S.restartRun;
+  if (!r || r.done) return;
+  const t = (demoClock() - r.start) / r.dur;
+  const n = S.eeros.length;
+  const backAt = (i: number) => (i === r.stuck ? 20 : 0.55 + i * (0.4 / Math.max(1, n - 1)));
+  S.eeros.forEach((e: any, i: number) => {
+    if (t >= backAt(i)) { e.status = 'green'; e.heartbeat_ok = true; e.state = 'ONLINE'; }
+    else if (t >= 0.05) { e.status = 'red'; e.heartbeat_ok = false; e.state = 'OFFLINE'; }
+  });
+  if (S.eeros.every((_e: any, i: number) => t >= backAt(i))) r.done = true;
+}
 
 /**
  * An update in progress: every eero downloads and installs while still online, then each one
@@ -486,6 +512,7 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/2\.2\/networks\/\d+\/reboot$/, async () => {
     await sleep(900);
     S.eeros.forEach((e) => (e.last_reboot = new Date().toISOString()));
+    S.restartRun = { start: demoClock(), dur: S.restartDurationMs, stuck: S.restartStuck, done: false };
     return {};
   }],
   ['POST', /^\/2\.2\/eeros\/(\d+)\/reboot$/, async (m) => {
@@ -583,6 +610,7 @@ export function demoWeeklySummary() {
 export async function demoRequest(method: string, path: string, body?: any) {
   await sleep(180 + Math.random() * 220);
   stepUpdate();
+  stepRestart();
   for (const [m, re, fn] of routes) {
     if (m !== method.toUpperCase()) continue;
     const match = path.match(re);

@@ -55,6 +55,26 @@ contextBridge.exposeInMainWorld('meshdeck', {
       ipcRenderer.on('app:navigate', handler);
       return () => ipcRenderer.removeListener('app:navigate', handler);
     },
+    onNetworkChanged: (cb) => {
+      const handler = () => cb();
+      ipcRenderer.on('app:networkChanged', handler);
+      return () => ipcRenderer.removeListener('app:networkChanged', handler);
+    },
+  },
+  // Tests only: these channels exist only in test copies (their own ZEROPLUS_DATA_DIR).
+  test: {
+    notifications: () => invoke('test:notifications'),
+    pressButton: (i, b) => invoke('test:pressButton', i, b),
+    restartAt: (ms) => invoke('test:restartAt', ms),
+  },
+  restart: {
+    status: () => invoke('restart:status'),
+    skipNext: (on) => invoke('restart:skipNext', on),
+    onChange: (cb) => {
+      const handler = (_e, status) => cb(status);
+      ipcRenderer.on('restart:changed', handler);
+      return () => ipcRenderer.removeListener('restart:changed', handler);
+    },
   },
   pause: {
     list: () => invoke('pause:list'),

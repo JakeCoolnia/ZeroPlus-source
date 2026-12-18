@@ -9,7 +9,9 @@ import { bridge, getMode, macKey, unwrap } from './api';
 let notes: Record<string, string> | null = null;
 let loading: Promise<void> | null = null;
 const subs = new Set<() => void>();
-const demoNotes: Record<string, string> = {};
+// The demo network starts with one note, so the note icon in the device list has something to show.
+const DEMO_NOTES: Record<string, string> = { '641666a10012': 'In the study. Shared with the whole family.' }; // the HP Printer
+const demoNotes: Record<string, string> = { ...DEMO_NOTES };
 const emit = () => subs.forEach((f) => f());
 
 function load() {

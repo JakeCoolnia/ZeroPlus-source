@@ -45,7 +45,10 @@ export interface Bridge {
     checkNow(): Promise<BridgeResult<boolean>>;
     saveFile(name: string, content: string, kind?: { label: string; ext: string }): Promise<BridgeResult<{ saved: boolean; path?: string }>>;
     openFile(): Promise<BridgeResult<{ name: string; content: string } | null>>;
+    /** A page ("devices"), or a page and something to select on it ("devices~<mac>"). */
     onNavigate(cb: (page: string) => void): () => void;
+    /** Zero+'s background changed the network (e.g. a device paused from an alert's button). */
+    onNetworkChanged?(cb: () => void): () => void;
     /** Zero+ changed a setting itself (e.g. graphics acceleration after a crash). */
     onPrefsChanged?(cb: (prefs: Prefs) => void): () => void;
     /** Colours behind the window buttons, to match the theme. */
@@ -83,6 +86,12 @@ export interface Bridge {
     seen(): Promise<BridgeResult<AlertState>>;
     clear(): Promise<BridgeResult<AlertState>>;
     onChange(cb: (state: AlertState) => void): () => void;
+  };
+  /** The scheduled eero restart (electron/restart-schedule.cjs). */
+  restart?: {
+    status(): Promise<BridgeResult<RestartStatus>>;
+    skipNext(on: boolean): Promise<BridgeResult<RestartStatus>>;
+    onChange(cb: (status: RestartStatus) => void): () => void;
   };
   /** An eeroOS update being followed (electron/update-watch.cjs). */
   updateRun?: {
@@ -145,6 +154,8 @@ export interface Prefs {
   quietHours: boolean; quietStart: string; quietEnd: string; quietAllowInternet: boolean;
   /** Automatic speed tests every N hours (0 = off). */
   speedSchedule: number;
+  /** Scheduled eero restart: 'off', 'daily' or a weekday ('0' = Sunday … '6'), at restartTime ("HH:MM"). */
+  restartDay: string; restartTime: string;
   /** How long to keep the outage and speed logs, in days. */
   historyDays: number;
   /** Graphics acceleration (off helps PCs with display glitches; applies after a restart). */
@@ -153,6 +164,16 @@ export interface Prefs {
   gpuAutoDisabledAt: string;
   /** What clicking the tray icon does: the quick view pop-up, or open the Zero+ window. */
   trayClick: 'quick' | 'window';
+}
+/** One scheduled restart: how it went ('ok', 'partial' = an eero didn't come back, 'failed', 'skipped'). */
+export interface RestartEntry { at: string; result: 'ok' | 'partial' | 'failed' | 'skipped'; reason?: string; secs?: number; missing?: string[] }
+export interface RestartStatus {
+  /** 'off', 'daily' or a weekday number (0 = Sunday). */
+  day: 'off' | 'daily' | number; time: string; describe: string;
+  /** The next scheduled restart (ISO), or null when it's off. */
+  next: string | null; skipNext: boolean;
+  running: boolean; startedAt: string | null;
+  history: RestartEntry[];
 }
 export interface UpdaterState {
   status: 'idle' | 'checking' | 'available' | 'none' | 'downloading' | 'downloaded' | 'error';

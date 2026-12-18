@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
-import { Activity, Ban, Cable, ClipboardCopy, Eye, Info, Pause, Pin, Play, Power, Router, Search, Share2, ShieldBan, Smartphone, Timer, Wifi } from 'lucide-react';
+import { Activity, Ban, Cable, ClipboardCopy, Eye, Info, Pause, Pin, Play, Power, Router, Search, Share2, ShieldBan, Smartphone, StickyNote, Timer, Wifi } from 'lucide-react';
 import { useAction, useApp, useDevices, useGuard, useNetwork, useProfiles, useUsage24h } from '../state';
 import { appApi, bridge, eero, macKey as noteKey } from '../lib/api';
 import { band, deviceName, fmtBytes, signalBars, signalDbm, timeAgo } from '../lib/format';
@@ -214,7 +214,14 @@ export default function Devices() {
                             <div className="cell-main">
                               <DeviceIcon d={d} />
                               <div style={{ minWidth: 0 }}>
-                                <div className="t">{deviceName(d)}</div>
+                                <div className="t dv-name">
+                                  <span className="ellipsis">{deviceName(d)}</span>
+                                  {notes[noteKey(d.mac)] && (
+                                    <span className="dv-note-icon" title={notes[noteKey(d.mac)]} role="img" aria-label={`Note: ${notes[noteKey(d.mac)]}`}>
+                                      <StickyNote size={12} aria-hidden="true" />
+                                    </span>
+                                  )}
+                                </div>
                                 <div className="s dv-sub">
                                   <span className="ellipsis">{d.manufacturer ?? 'Unknown maker'}</span>
                                   {d.profile?.name && <span className="dv-chip">{d.profile.name}</span>}

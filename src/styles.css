@@ -1224,3 +1224,17 @@ button.quick-row { cursor: pointer; }
 .up-hist-dur { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .quick-update-bar { padding: 2px 6px 4px; }
 @media (prefers-reduced-motion: reduce) { .spin-slow, .up-step.now { animation: none; } }
+
+/* Scheduled restart (eeros page) */
+.restart-next { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 0 4px; font-size: 13px; }
+.restart-rules { color: var(--muted); font-size: 12.5px; line-height: 1.5; margin: 8px 0 0; }
+.restart-history-title { margin: 18px 0 10px; font-size: 13.5px; }
+.restart-icon { flex-shrink: 0; }
+.restart-good { color: var(--good-text); }
+.restart-warn { color: var(--warn-text); }
+.restart-bad { color: var(--bad); }
+.restart-muted { color: var(--muted); }
+
+/* A device with a note of yours: a small icon after its name (the note shows on hover) */
+.dv-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dv-note-icon { display: inline-flex; color: var(--muted); flex-shrink: 0; }

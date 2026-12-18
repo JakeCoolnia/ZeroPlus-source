@@ -17,6 +17,17 @@ export const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'changed', 'fixed'];
 
 export const RELEASES: Release[] = [
   {
+    version: '1.4.6',
+    date: '2026-12-18',
+    headline: 'Buttons on new-device alerts and a scheduled eero restart',
+    changes: [
+      { kind: 'new', title: 'Buttons on new-device alerts', detail: 'When a new device joins, its alert has Pause it and Show device buttons. Pause it turns its internet off straight away, and the alert that confirms it has an Unpause button in case it was yours.' },
+      { kind: 'new', title: 'Scheduled restart', detail: 'Restart every eero each day or once a week at a time you pick, on the eeros page. Five minutes before, an alert lets you skip it. Zero+ follows the eeros until they’re all back and tells you how long it took, or which eero didn’t come back. It leaves your eeros alone while an eeroOS update installs.' },
+      { kind: 'improved', title: 'Notes in the device list', detail: 'Devices you’ve written a note about show a small note icon in the device list. Point at it to read the note.' },
+      { kind: 'improved', title: 'Security updates', detail: 'Built on Electron 45.8.2 with the latest Chromium security fixes, plus updated libraries.' },
+    ],
+  },
+  {
     version: '1.4.5',
     date: '2026-12-09',
     headline: 'Easier to read, easier to use with a screen reader, and safer',

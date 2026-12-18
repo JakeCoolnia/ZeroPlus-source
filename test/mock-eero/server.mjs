@@ -6,6 +6,7 @@
 //   POST /__mock/fault   { mode: 'down'|'slow'|'429'|'503'|'expired'|'garbled'|'none', count?: n, ms?: n }
 //   POST /__mock/scale   { devices: 500 }          grow the network
 //   POST /__mock/eero    { index: 1, online: false } take an eero offline / back
+//   POST /__mock/restart { durationMs?: n, stuck?: index|null } how a network restart plays out
 //   GET  /__mock/log     every request seen (method, path, status)
 //   POST /__mock/reset   fresh network, no faults, empty log
 //
@@ -79,6 +80,7 @@ export async function startMockEero({ port = 0, latencyMs = 20 } = {}) {
       }
       if (what === 'clock') { demo.advanceDemoClock(Number(body.advanceMs) || 0); return send(res, 200, { now: demo.demoClock() }); }
       if (what === 'update') { demo.demoUpdateOptions({ ...('stuck' in body ? { stuck: body.stuck === null || body.stuck === '' ? null : Number(body.stuck) } : {}), ...(body.durationMs ? { durationMs: Number(body.durationMs) } : {}), ...(body.pastSecs ? { pastSecs: Number(body.pastSecs) } : {}) }); return send(res, 200, { ok: true }); }
+      if (what === 'restart') { demo.demoRestartOptions({ ...('stuck' in body ? { stuck: body.stuck === null || body.stuck === '' ? null : Number(body.stuck) } : {}), ...(body.durationMs ? { durationMs: Number(body.durationMs) } : {}) }); return send(res, 200, { ok: true }); }
       if (what === 'log') return send(res, 200, log);
       if (what === 'state') return send(res, 200, { sessions: sessions.size, pending: pending.size, fault });
       if (what === 'reset') { demo.resetDemo(); fault = { mode: 'none', count: 0, ms: 0 }; log.length = 0; pending = new Set(); sessions = new Set(); return send(res, 200, { ok: true }); }

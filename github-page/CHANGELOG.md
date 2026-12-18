@@ -2,6 +2,17 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.4.6] - 2026-12-18
+
+### Added
+- 🔔 **Buttons on "New device joined" alerts**: **Pause it** pauses the device through eero straight away (the confirming alert has **Unpause**), and **Show device** opens Zero+ on that device's panel. Both go into the bell's alert history.
+- 🔁 **Scheduled restart** on the eeros page: restart the whole network every day or on one weekday, at a time you pick (off by default). A heads-up alert 5 minutes before has **Skip this time**, and the card has **Skip next restart**. Zero+ follows the eeros until all are back and says how long it took, or names an eero still offline after 15 minutes. It's skipped while an eeroOS update installs, if it would be more than 30 minutes late (PC asleep, Zero+ closed), and never runs twice in a day. "eero offline", "internet down" and arrive/leave alerts wait while it runs. The last 10 restarts are kept.
+
+### Changed
+- 📝 Devices with a note show a note icon in the device list (the note shows on hover and is read out by screen readers). The demo network starts with one note.
+- The thank-you card now opens every update's pop-up, with the download count brought up to date each release (200 installer downloads).
+- Electron 45.8.2 (Chromium security fixes), lucide-react 1.94, TypeScript 7.1, Vite 8.4.4 and oxlint 1.98. `semver` is pinned to 7.8.6 (fixes a ReDoS advisory in `electron-updater`'s copy).
+
 ## [1.4.5] - 2026-12-09
 
 ### Changed

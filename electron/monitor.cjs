@@ -121,7 +121,7 @@ class Monitor {
   constructor({ client, store, notify, onStatus, onBattery, onDevices, onNetwork, record, holdAlert, releaseNotes }) {
     this.client = client;
     this.store = store;
-    this.notify = notify; // (title, body, page?) => void
+    this.notify = notify; // (title, body, page?, extra?) => void; extra.device asks for the device buttons
     this.record = record; // ({ kind, title, body, page, quiet }) => void: the alert history
     this.releaseNotes = releaseNotes; // (manifestUrl) => eero's release notes, for the update alert
     this.holdAlert = holdAlert; // (kind) => true while an alert is expected, e.g. eeros restarting for an update
@@ -170,16 +170,17 @@ class Monitor {
    * Raise a network alert, unless alerts are off or it's quiet hours. `kind` is the alert's own
    * setting: internet, eero, device, presence, cap, slow, update or usage. Every alert that's switched
    * on goes into the alert history, including ones quiet hours held back (marked as such).
+   * `extra` travels with the notification, e.g. { device } for a new device's Pause / Show buttons.
    */
-  alert(kind, prefs, title, body, page) {
+  alert(kind, prefs, title, body, page, extra) {
     const own = { internet: 'alertInternet', eero: 'alertEeroOffline', device: 'alertNewDevice', presence: 'alertPresence', cap: 'alertDataCap', slow: 'alertSlowSpeed', update: 'alertEeroUpdate', usage: 'alertDeviceData' }[kind];
     if (!prefs.alertsEnabled || (own && !prefs[own])) return false;
     if (this.holdAlert?.(kind)) return false;
     const quiet = inQuietHours(prefs) && !(kind === 'internet' && prefs.quietAllowInternet);
     this.remember(kind, title, body, page, quiet);
     if (quiet) return false;
-    if (kind === 'internet') this.notify(title, body, page);
-    else this.pendingAlerts.push({ title, body, page });
+    if (kind === 'internet') this.notify(title, body, page, extra);
+    else this.pendingAlerts.push({ title, body, page, extra });
     return true;
   }
 
@@ -194,7 +195,7 @@ class Monitor {
    */
   flushAlerts(netName = 'your network') {
     const batch = this.pendingAlerts.splice(0);
-    if (batch.length <= 2) { for (const a of batch) this.notify(a.title, a.body, a.page); return; }
+    if (batch.length <= 2) { for (const a of batch) this.notify(a.title, a.body, a.page, a.extra); return; }
     const titles = batch.map((a) => a.title);
     this.notify(`${batch.length} changes on ${netName}`, titles.slice(0, 4).join(' · ') + (titles.length > 4 ? ' …' : ''), batch.every((a) => a.page === batch[0].page) ? batch[0].page : 'overview');
   }
@@ -285,7 +286,7 @@ class Monitor {
       const known = new Set(state.known);
       const fresh = devices.filter((d) => d.mac && !known.has(macKey(d.mac)));
       if (alerts && fresh.length) {
-        if (fresh.length <= 3) for (const d of fresh) this.alert('device', prefs, 'New device joined', `${nameOf(d)}${d.manufacturer && d.manufacturer !== nameOf(d) ? ` (${d.manufacturer})` : ''} joined ${netName}.`, 'devices');
+        if (fresh.length <= 3) for (const d of fresh) this.alert('device', prefs, 'New device joined', `${nameOf(d)}${d.manufacturer && d.manufacturer !== nameOf(d) ? ` (${d.manufacturer})` : ''} joined ${netName}.`, 'devices', { device: { nid, mac: d.mac, url: d.url, name: nameOf(d) } });
         else this.alert('device', prefs, `${fresh.length} new devices joined`, fresh.slice(0, 4).map(nameOf).join(', ') + '…', 'devices');
       }
       for (const d of fresh) known.add(macKey(d.mac));

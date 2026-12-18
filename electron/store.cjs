@@ -50,6 +50,9 @@ const DEFAULT_PREFS = {
   quietAllowInternet: true, // still say when the internet goes down
   // Automatic speed tests every N hours (0 = off)
   speedSchedule: 0,
+  // Scheduled eero restart: 'off', 'daily' or a weekday ('0' = Sunday … '6'), at restartTime (24-hour "HH:MM")
+  restartDay: 'off',
+  restartTime: '04:00',
   // How long to keep the outage log and speed test log (days)
   historyDays: 90,
   // Turn off for PCs with display glitches (takes effect after a restart)
