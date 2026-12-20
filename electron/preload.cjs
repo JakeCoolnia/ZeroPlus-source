@@ -66,6 +66,8 @@ contextBridge.exposeInMainWorld('meshdeck', {
     notifications: () => invoke('test:notifications'),
     pressButton: (i, b) => invoke('test:pressButton', i, b),
     restartAt: (ms) => invoke('test:restartAt', ms),
+    flushCoverage: () => invoke('test:flushCoverage'),
+    heapSnapshot: () => invoke('test:heapSnapshot'),
   },
   restart: {
     status: () => invoke('restart:status'),

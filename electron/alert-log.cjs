@@ -46,7 +46,10 @@ class AlertLog {
     try { this.onChange?.(this.state()); } catch { /* a window closing mid-send */ }
   }
 
-  /** Record one alert. Returns the saved entry. */
+  /**
+   * Record one alert. Returns the saved entry.
+   * @param {{ kind?: string, title?: string, body?: string, page?: string, quiet?: boolean }} [entry]
+   */
   add({ kind, title, body, page, quiet } = {}) {
     if (!title) return null;
     const at = this.now();

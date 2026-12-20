@@ -12,14 +12,17 @@ import { recordSignals } from './lib/signalHistory';
 import { timeAgo } from './lib/format';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
-import Devices from './pages/Devices';
-import Account, { ALERT_LABELS, alertKeys } from './pages/settings/Account';
+import { ALERT_LABELS, alertKeys } from './lib/alertLabels';
 
 /**
- * Most pages load on demand, so Zero+ starts with less to read. They're fetched in the
- * background right after startup, so moving between pages is still instant.
+ * Pages load on demand, so Zero+ starts with less to read. They're fetched in the background
+ * right after startup, so moving between pages is still instant. The Overview and the sign-in
+ * page are built in: one of them is always the first screen, and loading the sign-in page on
+ * demand made it about 300 ms slower to appear (measured in 1.4.7).
  */
 const PAGES = {
+  devices: () => import('./pages/Devices'),
+  account: () => import('./pages/settings/Account'),
   internet: () => import('./pages/Internet'),
   eeros: () => import('./pages/Eeros'),
   profiles: () => import('./pages/Profiles'),
@@ -35,6 +38,8 @@ const PAGES = {
   troubleshooting: () => import('./pages/settings/Troubleshooting'),
   application: () => import('./pages/settings/Application'),
 };
+const Devices = lazy(PAGES.devices);
+const Account = lazy(PAGES.account);
 const Internet = lazy(PAGES.internet);
 const Eeros = lazy(PAGES.eeros);
 const Profiles = lazy(PAGES.profiles);

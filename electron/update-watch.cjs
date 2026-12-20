@@ -79,6 +79,7 @@ class UpdateWatch {
   }
 
   /** Zero+ started (or noticed) an update on this network: follow it. */
+  /** @param {{ nid?: string | number, source?: string, startedAt?: number }} [opts] */
   async begin({ nid, source = 'zeroplus', startedAt } = {}) {
     nid = String(nid ?? '').replace(/\D/g, '');
     if (!nid) return this.state();

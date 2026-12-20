@@ -120,6 +120,11 @@ async function exchangeAmazonCode(attempt, code, { version = '0', fetchImpl = fe
  * blocked. Resolves with what `finish` is called with, rejects on error, and treats closing the
  * window as cancelling.
  */
+/**
+ * @param {{ BrowserWindow: any, session: any, parent: any, title: string, url: string, hosts: string[], userAgent: string,
+ *   intercept?: { patterns: string[], matches: (url: string) => boolean, handle: (url: string) => Promise<any> },
+ *   onPageLoaded?: (ses: any) => Promise<any> }} opts
+ */
 function openSignInWindow({ BrowserWindow, session, parent, title, url, hosts, intercept, onPageLoaded, userAgent }) {
   return new Promise((resolve, reject) => {
     const partition = `signin-${crypto.randomUUID()}`; // no "persist:" prefix → kept in memory only

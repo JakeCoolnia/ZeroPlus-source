@@ -44,6 +44,8 @@ class EeroError extends Error {
     super(message);
     this.status = status;
     this.code = code;
+    /** @type {string | null} what to quote when asking for help, e.g. "error.code.invalid · HTTP 401" */
+    this.reference = null;
   }
 }
 
@@ -92,6 +94,10 @@ function signInError(step, r, identifier) {
 }
 
 class EeroClient {
+  /**
+   * @param {{ getToken: () => string | null, setToken: (token: string | null, persist?: boolean) => void,
+   *   userAgent: string, signInUserAgent?: string, baseUrl?: string }} opts
+   */
   constructor({ getToken, setToken, userAgent, signInUserAgent, baseUrl }) {
     this.base = baseUrl || BASE;
     this.getToken = getToken;
@@ -113,6 +119,7 @@ class EeroClient {
     if (this.log.length > LOG_LIMIT) this.log.length = LOG_LIMIT;
   }
 
+  /** @param {string} method @param {string} path @param {{ body?: any, token?: string | null, form?: boolean, signin?: boolean }} [opts] */
   async raw(method, path, { body, token, form, signin } = {}) {
     // Sign-in requests are sent exactly like the community desktop client whose email/mobile
     // sign-in is known to work: an honest app name, Accept, and the pending token only as the
@@ -191,6 +198,9 @@ class EeroClient {
   /**
    * `maxAge` (GET only): reuse an answer for the same path from the last `maxAge` ms instead
    * of asking eero again. Any change (POST/PUT/DELETE) clears these, so nothing stale is shown.
+   * @param {string} method
+   * @param {string} path
+   * @param {{ body?: any, form?: boolean, maxAge?: number }} [opts]
    */
   async request(method, path, { body, form, maxAge = 0 } = {}) {
     method = String(method || 'GET').toUpperCase();
@@ -228,6 +238,7 @@ class EeroClient {
     this.inflight.clear();
   }
 
+  /** @param {string} method @param {string} path @param {{ body?: any, form?: boolean }} [opts] */
   async send(method, path, { body, form } = {}) {
     const token = this.getToken();
     if (!token) throw new EeroError('You are not signed in.', 401, 'auth.none');

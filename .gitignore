@@ -11,3 +11,4 @@ test/e2e/output/
 # Test output (screenshot differences, soak test logs)
 test/visual/output/
 test/soak/output/
+coverage/

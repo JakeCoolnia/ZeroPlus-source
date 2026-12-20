@@ -75,7 +75,14 @@ class RestartSchedule {
    * onChange(status): tell open windows; onNetworkChanged(): the network changed.
    */
   constructor({ client, store, getNid, notify, updateBusy, onChange, onNetworkChanged, now = () => Date.now() }) {
-    Object.assign(this, { client, store, getNid, notify, updateBusy, onChange, onNetworkChanged, now });
+    this.client = client;
+    this.store = store;
+    this.getNid = getNid;
+    this.notify = notify;
+    this.updateBusy = updateBusy;
+    this.onChange = onChange;
+    this.onNetworkChanged = onNetworkChanged;
+    this.now = now;
     this.timer = null;
     this.ticking = null;
     this.state = null;

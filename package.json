@@ -1,7 +1,7 @@
 {
   "name": "meshdeck",
   "productName": "Zero+",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "description": "A modern desktop control center for eero mesh networks",
   "main": "electron/main.cjs",
   "author": {
@@ -14,8 +14,8 @@
   "scripts": {
     "dev": "concurrently -k -n vite,app -c magenta,cyan \"vite\" \"wait-on tcp:127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
     "dev:web": "vite",
-    "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json",
+    "build": "tsc --noEmit && tsc -p tsconfig.electron.json && vite build",
     "start": "electron .",
     "dist": "npm run build && electron-builder --win",
     "release": "npm run build && electron-builder --win --publish always",
@@ -27,7 +27,8 @@
     "test:visual": "node test/visual/visual.mjs",
     "test:budgets": "node test/budgets.mjs --packaged",
     "test:soak": "node --no-warnings test/soak/soak.mjs --hours 8",
-    "test:sandbox": "powershell -ExecutionPolicy Bypass -File test/sandbox/run-sandbox.ps1"
+    "test:sandbox": "powershell -ExecutionPolicy Bypass -File test/sandbox/run-sandbox.ps1",
+    "coverage": "node test/coverage.mjs"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
@@ -39,10 +40,14 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "axe-core": "^4.14.1",
+    "c8": "^12.0.0",
     "concurrently": "^10.1.0",
     "cross-env": "^10.1.0",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "istanbul-lib-coverage": "^3.2.2",
+    "istanbul-lib-report": "^3.0.1",
+    "istanbul-reports": "^3.2.0",
     "lucide-react": "^1.94.0",
     "oxlint": "^1.98.0",
     "pixelmatch": "^8.0.0",
@@ -52,6 +57,7 @@
     "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
+    "vite-plugin-istanbul": "^9.0.1",
     "wait-on": "^9.5.1"
   },
   "build": {

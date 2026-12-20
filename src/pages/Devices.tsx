@@ -1,7 +1,7 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Activity, Ban, Cable, ClipboardCopy, Eye, Info, Pause, Pin, Play, Power, Router, Search, Share2, ShieldBan, Smartphone, StickyNote, Timer, Wifi } from 'lucide-react';
 import { useAction, useApp, useDevices, useGuard, useNetwork, useProfiles, useUsage24h } from '../state';
-import { appApi, bridge, eero, macKey as noteKey } from '../lib/api';
+import { appApi, eero, macKey as noteKey } from '../lib/api';
 import { band, deviceName, fmtBytes, signalBars, signalDbm, timeAgo } from '../lib/format';
 import { Badge, Button, Card, CopyButton, cx, Drawer, Empty, ErrorState, Field, Input, KV, PageHeader, Segmented, Select, SignalBars, Skeleton, TableWrap, Toggle } from '../components/ui';
 import { DEVICE_TYPES, DeviceIcon } from '../components/DeviceIcon';
@@ -12,6 +12,11 @@ import { useNotes } from '../lib/notes';
 import { DeviceNote, DeviceTimeline } from '../components/DeviceTimeline';
 import { PAUSE_CHOICES, deviceTarget, deviceTimerKey, usePauseTimers } from '../lib/pauseTimers';
 import { PauseForSelect, PauseLeft, timedPause } from '../components/PauseFor';
+import { useWake } from '../lib/wake';
+import { useWindowedRows } from '../lib/windowedRows';
+
+/** First guesses of row heights in px, until the drawn rows are measured. */
+const ROW_GUESS = { row: 57, group: 37 };
 
 type Filter = 'all' | 'online' | 'offline' | 'paused' | 'wireless' | 'wired' | 'guest' | 'blocked';
 type Sort = 'name' | 'usage' | 'signal' | 'ip';
@@ -139,6 +144,76 @@ export default function Devices() {
   const current = devices?.find((d) => d.mac === selected) ?? null;
   const cols = live ? 6 : 5;
 
+  // Big networks: only the rows near the visible part are drawn (see windowedRows.ts).
+  const items = useMemo(() => groups.flatMap((g) => [
+    ...(view.group ? [{ kind: 'group' as const, g }] : []),
+    ...g.items.map((d) => ({ kind: 'row' as const, d })),
+  ]), [groups, view.group]);
+  const kinds = useMemo(() => items.map((x) => x.kind), [items]);
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
+  const win = useWindowedRows(kinds, bodyRef, ROW_GUESS);
+  const deviceRow = (d: any, rowIndex?: number) => {
+    const u = used(d);
+    return (
+          <tr key={d.mac} data-kind="row" aria-rowindex={rowIndex} className={cx('clickable', !d.connected && 'dv-off')} onClick={() => setSelected(d.mac)}
+            onContextMenu={(e) => menu.open(e, deviceMenu(d, { from: 'devices', openDetails: () => setSelected(d.mac) }))}>
+            <td>
+              <div className="cell-main">
+                <DeviceIcon d={d} />
+                <div style={{ minWidth: 0 }}>
+                  <div className="t dv-name">
+                    <span className="ellipsis">{deviceName(d)}</span>
+                    {notes[noteKey(d.mac)] && (
+                      <span className="dv-note-icon" title={notes[noteKey(d.mac)]} role="img" aria-label={`Note: ${notes[noteKey(d.mac)]}`}>
+                        <StickyNote size={12} aria-hidden="true" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="s dv-sub">
+                    <span className="ellipsis">{d.manufacturer ?? 'Unknown maker'}</span>
+                    {d.profile?.name && <span className="dv-chip">{d.profile.name}</span>}
+                    {d.is_guest && <span className="dv-chip accent">Guest</span>}
+                    {d.paused && <span className="dv-chip warn">Paused</span>}
+                    {d.blacklisted && <span className="dv-chip bad">Blocked</span>}
+                  </div>
+                </div>
+              </div>
+            </td>
+            <td>
+              {!d.connected ? <span className="muted dv-conn-s">Seen {timeAgo(d.last_active)}</span> : (
+                <div className="dv-conn">
+                  {d.wireless === false ? <span className="dv-link wired" title="Wired"><Cable size={14} /></span> : <SignalBars bars={signalBars(d)} />}
+                  <div style={{ minWidth: 0 }}>
+                    <div className="ellipsis">{view.group ? (d.wireless === false ? 'Wired' : band(d) ?? 'Wi‑Fi') : d.source?.location ?? '—'}</div>
+                    <div className="dv-conn-s">{d.wireless === false ? (view.group ? 'Ethernet' : 'Wired') : [view.group ? null : band(d), signalDbm(d) != null ? `${signalDbm(d)} dBm` : null].filter(Boolean).join(' · ') || 'Wi‑Fi'}</div>
+                  </div>
+                </div>
+              )}
+            </td>
+            <td className="col-opt mono dv-ip">{d.ip ?? '—'}</td>
+            {live && <td className="num mono">{liveOf(d) ? `${fmtMbps(liveOf(d)!.down)} / ${fmtMbps(liveOf(d)!.up)}` : d.connected ? '0 / 0' : '—'}</td>}
+            <td className="dv-usage">
+              {u != null ? (
+                <>
+                  <span className="mono">{fmtBytes(u)}</span>
+                  <span className="dv-ubar"><i style={{ width: `${Math.max(2, (u / maxUsed) * 100)}%` }} /></span>
+                </>
+              ) : <span className="muted">—</span>}
+            </td>
+            <td className="actions" onClick={(e) => e.stopPropagation()}>
+              {d.blacklisted ? null : d.paused ? (<>
+                <PauseLeft timer={timers.get(deviceTimerKey(d))} className="dv-pause-left" />
+                <Button size="sm" variant="primary" icon={Play} loading={busy === `pause:${d.mac}`}
+                  onClick={() => run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: false }), `${deviceName(d)} resumed.`, () => eero.updateDevice(nid!, d, { paused: true }))}>Resume</Button>
+              </>) : (
+                <Button size="sm" variant="ghost" icon={Pause} className="dv-pause" loading={busy === `pause:${d.mac}`} title={`Pause internet for ${deviceName(d)}`} aria-label={`Pause internet for ${deviceName(d)}`}
+                  onClick={() => run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: true }), `${deviceName(d)} paused.`, () => eero.updateDevice(nid!, d, { paused: false }))} />
+              )}
+            </td>
+          </tr>
+    );
+  };
+
   return (
     <div className="page">
       <PageHeader title="Devices" subtitle={devices ? `${counts.online} online · ${counts.all} known` : 'Everything on your network'}
@@ -189,7 +264,7 @@ export default function Devices() {
           <div style={{ padding: 16, display: 'grid', gap: 10 }}>{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={40} />)}</div>
         ) : rows.length === 0 ? <Empty icon={Smartphone} title="No devices match">Try a different filter or search.</Empty> : (
           <TableWrap label="Devices">
-            <table className="table dv-table">
+            <table className="table dv-table" aria-rowcount={win.on ? items.length + 1 : undefined}>
               <thead>
                 <tr>
                   <th>Device</th><th>Connection</th><th className="col-opt">IP address</th>
@@ -197,77 +272,17 @@ export default function Devices() {
                   <th className="dv-usage-h">Data (24h)</th><th className="actions"><span className="sr-only">Internet</span></th>
                 </tr>
               </thead>
-              <tbody>
-                {groups.map((g) => (
-                  <Fragment key={g.key}>
-                    {view.group && (
-                      <tr className="dv-group"><td colSpan={cols}>
-                        <span className="row" style={{ gap: 8 }}>{g.key === 'Offline' ? <Eye size={13} /> : <Router size={13} />}<b>{g.label}</b><span className="muted">{g.items.length} device{g.items.length === 1 ? '' : 's'}</span></span>
-                      </td></tr>
-                    )}
-                    {g.items.map((d) => {
-                      const u = used(d);
-                      return (
-                        <tr key={d.mac} className={cx('clickable', !d.connected && 'dv-off')} onClick={() => setSelected(d.mac)}
-                          onContextMenu={(e) => menu.open(e, deviceMenu(d, { from: 'devices', openDetails: () => setSelected(d.mac) }))}>
-                          <td>
-                            <div className="cell-main">
-                              <DeviceIcon d={d} />
-                              <div style={{ minWidth: 0 }}>
-                                <div className="t dv-name">
-                                  <span className="ellipsis">{deviceName(d)}</span>
-                                  {notes[noteKey(d.mac)] && (
-                                    <span className="dv-note-icon" title={notes[noteKey(d.mac)]} role="img" aria-label={`Note: ${notes[noteKey(d.mac)]}`}>
-                                      <StickyNote size={12} aria-hidden="true" />
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="s dv-sub">
-                                  <span className="ellipsis">{d.manufacturer ?? 'Unknown maker'}</span>
-                                  {d.profile?.name && <span className="dv-chip">{d.profile.name}</span>}
-                                  {d.is_guest && <span className="dv-chip accent">Guest</span>}
-                                  {d.paused && <span className="dv-chip warn">Paused</span>}
-                                  {d.blacklisted && <span className="dv-chip bad">Blocked</span>}
-                                </div>
-                              </div>
-                            </div>
-                          </td>
-                          <td>
-                            {!d.connected ? <span className="muted dv-conn-s">Seen {timeAgo(d.last_active)}</span> : (
-                              <div className="dv-conn">
-                                {d.wireless === false ? <span className="dv-link wired" title="Wired"><Cable size={14} /></span> : <SignalBars bars={signalBars(d)} />}
-                                <div style={{ minWidth: 0 }}>
-                                  <div className="ellipsis">{view.group ? (d.wireless === false ? 'Wired' : band(d) ?? 'Wi‑Fi') : d.source?.location ?? '—'}</div>
-                                  <div className="dv-conn-s">{d.wireless === false ? (view.group ? 'Ethernet' : 'Wired') : [view.group ? null : band(d), signalDbm(d) != null ? `${signalDbm(d)} dBm` : null].filter(Boolean).join(' · ') || 'Wi‑Fi'}</div>
-                                </div>
-                              </div>
-                            )}
-                          </td>
-                          <td className="col-opt mono dv-ip">{d.ip ?? '—'}</td>
-                          {live && <td className="num mono">{liveOf(d) ? `${fmtMbps(liveOf(d)!.down)} / ${fmtMbps(liveOf(d)!.up)}` : d.connected ? '0 / 0' : '—'}</td>}
-                          <td className="dv-usage">
-                            {u != null ? (
-                              <>
-                                <span className="mono">{fmtBytes(u)}</span>
-                                <span className="dv-ubar"><i style={{ width: `${Math.max(2, (u / maxUsed) * 100)}%` }} /></span>
-                              </>
-                            ) : <span className="muted">—</span>}
-                          </td>
-                          <td className="actions" onClick={(e) => e.stopPropagation()}>
-                            {d.blacklisted ? null : d.paused ? (<>
-                              <PauseLeft timer={timers.get(deviceTimerKey(d))} className="dv-pause-left" />
-                              <Button size="sm" variant="primary" icon={Play} loading={busy === `pause:${d.mac}`}
-                                onClick={() => run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: false }), `${deviceName(d)} resumed.`, () => eero.updateDevice(nid!, d, { paused: true }))}>Resume</Button>
-                            </>) : (
-                              <Button size="sm" variant="ghost" icon={Pause} className="dv-pause" loading={busy === `pause:${d.mac}`} title={`Pause internet for ${deviceName(d)}`} aria-label={`Pause internet for ${deviceName(d)}`}
-                                onClick={() => run(`pause:${d.mac}`, () => eero.updateDevice(nid!, d, { paused: true }), `${deviceName(d)} paused.`, () => eero.updateDevice(nid!, d, { paused: false }))} />
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </Fragment>
-                ))}
+              <tbody ref={bodyRef}>
+                {win.padTop > 0 && <tr className="dv-spacer" aria-hidden="true"><td colSpan={cols} style={{ height: win.padTop }} /></tr>}
+                {items.slice(win.start, win.end).map((it, i) => {
+                  const rowIndex = win.on ? win.start + i + 2 : undefined; // row 1 is the header
+                  return it.kind === 'group' ? (
+                    <tr key={`g:${it.g.key}`} data-kind="group" aria-rowindex={rowIndex} className="dv-group"><td colSpan={cols}>
+                      <span className="row" style={{ gap: 8 }}>{it.g.key === 'Offline' ? <Eye size={13} /> : <Router size={13} />}<b>{it.g.label}</b><span className="muted">{it.g.items.length} device{it.g.items.length === 1 ? '' : 's'}</span></span>
+                    </td></tr>
+                  ) : deviceRow(it.d, rowIndex);
+                })}
+                {win.padBottom > 0 && <tr className="dv-spacer" aria-hidden="true"><td colSpan={cols} style={{ height: win.padBottom }} /></tr>}
               </tbody>
             </table>
           </TableWrap>
@@ -290,29 +305,6 @@ function DvTile({ icon: Icon, label, value, sub, tone, active, onClick }: { icon
       <div className="stat-sub">{sub}</div>
     </button>
   );
-}
-
-/**
- * Wake-on-LAN for an offline device: Zero+ sends the "wake up" packet from this PC across the
- * home network. Works for wired devices that have Wake-on-LAN switched on.
- */
-export function useWake() {
-  const { toast, mode } = useApp();
-  const [busy, setBusy] = useState(false);
-  const wake = async (d: any) => {
-    if (mode === 'demo' || !bridge?.app.wake) return toast('Wake-on-LAN works with a real network in the desktop app.', 'info');
-    setBusy(true);
-    try {
-      const r = await bridge.app.wake(d.mac);
-      if (!r.ok) throw new Error(r.error.message);
-      toast(`Wake-up signal sent to ${deviceName(d)}. It can take up to a minute to come online.`, 'good');
-    } catch (e: any) {
-      toast(e?.message || 'Couldn’t send the wake-up signal.', 'bad');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { wake, busy };
 }
 
 export function WakeButton({ d, compact }: { d: any; compact?: boolean }) {

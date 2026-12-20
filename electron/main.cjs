@@ -60,8 +60,8 @@ const APP_ID = app.isPackaged && !process.env.ZEROPLUS_DATA_DIR ? RELEASE_APP_ID
 
 // Anything that slips through is written to errors.log (shown in Troubleshooting) instead of
 // crashing the background process.
-process.on('uncaughtException', (e) => { console.error(e); store.logError({ where: 'main', message: e?.message || String(e), stack: e?.stack }); });
-process.on('unhandledRejection', (e) => { console.error(e); store.logError({ where: 'main', message: e?.message || String(e), stack: e?.stack }); });
+process.on('uncaughtException', (/** @type {any} */ e) => { console.error(e); store.logError({ where: 'main', message: e?.message || String(e), stack: e?.stack }); });
+process.on('unhandledRejection', (/** @type {any} */ e) => { console.error(e); store.logError({ where: 'main', message: e?.message || String(e), stack: e?.stack }); });
 
 // Settings → Application can turn graphics acceleration off for PCs with display glitches.
 if (store.getPrefs().hardwareAcceleration === false) app.disableHardwareAcceleration();
@@ -176,6 +176,7 @@ function applyNativeTheme() {
 // ---------- Window size and position ----------
 const MIN_W = 1040, MIN_H = 660;
 /** The saved size and place, if it still fits on a connected screen (monitors come and go). */
+/** @returns {{ width: number, height: number, maximized: boolean, x?: number, y?: number } | null} */
 function savedBounds() {
   const s = store.readJson('window.json', null);
   if (!s || !(s.width >= MIN_W) || !(s.height >= MIN_H)) return null;
@@ -193,6 +194,7 @@ function saveBounds() {
 }
 const saveBoundsSoon = () => { clearTimeout(saveBoundsTimer); saveBoundsTimer = setTimeout(saveBounds, 800); };
 
+/** @param {{ page?: string, show?: boolean }} [opts] */
 function createWindow({ page, show = true } = {}) {
   const bar = applyNativeTheme();
   const saved = savedBounds();
@@ -287,6 +289,16 @@ const liveNotifications = new Set();
 // Test copies (their own ZEROPLUS_DATA_DIR) keep what they showed, so tests can check alerts and press their buttons.
 const TEST_COPY = !!process.env.ZEROPLUS_DATA_DIR;
 const sentNotifications = [];
+// Soak tests (ZEROPLUS_HEAP_LOG=1, test copies only): the background process logs its own memory
+// every minute to heap-log.jsonl in the data folder, so JavaScript memory growth can be told apart
+// from Chromium's. See test/soak/soak.mjs.
+if (TEST_COPY && process.env.ZEROPLUS_HEAP_LOG) {
+  const heapLog = path.join(path.resolve(process.env.ZEROPLUS_DATA_DIR), 'heap-log.jsonl');
+  setInterval(() => {
+    const m = process.memoryUsage();
+    try { fs.appendFileSync(heapLog, `${JSON.stringify({ t: Date.now(), heap: m.heapUsed, external: m.external, rss: m.rss })}\n`); } catch { /* not important */ }
+  }, 60_000).unref();
+}
 /**
  * A desktop notification. Clicking it opens `page`. `extra.buttons` ([{ text, run }]) adds buttons;
  * `extra.device` (a new device from the monitor) adds that device's Pause it / Show device buttons.
@@ -479,7 +491,7 @@ function registerIpc() {
   handle('auth:amazon', outside(signInWithAmazon));
   handle('auth:eeroWebsite', outside(signInWithEeroWebsite));
 
-  handle('eero:request', ({ method, path: p, body, opts } = {}) => client.request(method, p, { body, form: !!opts?.form, maxAge: Math.max(0, Math.min(60_000, Number(opts?.maxAge) || 0)) }));
+  handle('eero:request', (/** @type {{ method?: string, path?: string, body?: any, opts?: any }} */ { method, path: p, body, opts } = {}) => client.request(method, p, { body, form: !!opts?.form, maxAge: Math.max(0, Math.min(60_000, Number(opts?.maxAge) || 0)) }));
   handle('eero:log', () => client.log);
   handle('eero:clearLog', () => {
     client.log = [];
@@ -508,6 +520,10 @@ function registerIpc() {
     handle('test:notifications', () => sentNotifications.map((n, i) => ({ i, title: n.title, body: n.body, page: n.page, buttons: n.buttons.map((b) => b.text) })));
     handle('test:pressButton', async (i, b) => { await sentNotifications[Number(i)]?.buttons[Number(b)]?.run(); return true; });
     handle('test:restartAt', (ms) => { restartSchedule.testDueAt(Date.now() + Number(ms)); return restartSchedule.status(); });
+    // Coverage runs (test/coverage.mjs): write the background process's coverage now, since tests stop it by force.
+    // Soak tests: a heap snapshot of the background process (compared at the end of the soak).
+    handle('test:heapSnapshot', () => require('node:v8').writeHeapSnapshot(path.join(path.resolve(process.env.ZEROPLUS_DATA_DIR), `main-${Date.now()}.heapsnapshot`)));
+    handle('test:flushCoverage', () => { if (process.env.NODE_V8_COVERAGE) require('node:v8').takeCoverage(); return true; });
   }
   handle('restart:skipNext', (on) => restartSchedule.skipNext(on !== false));
   handle('app:setPrefs', (patch) => {

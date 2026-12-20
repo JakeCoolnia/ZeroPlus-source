@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { snapshot, finish } from './coverage.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -46,22 +47,25 @@ const run = (file, ...args) => {
   return spawnSync(process.execPath, [path.join(here, file), ...args], { stdio: 'inherit' }).status ?? 1;
 };
 
+// After each suite, a coverage run saves what the windows ran (nothing happens otherwise).
+const step = async (...a) => { const r = run(...a); await snapshot(PORT); return r; };
 let failed = 0;
 try {
   await waitForPage();
   await new Promise((r) => setTimeout(r, 2500));
-  failed += run('signin-windows.mjs', shots) ? 1 : 0; // first: needs the sign-in page
-  failed += run('features.mjs', shots, data) ? 1 : 0;
-  failed += run('quick-view.mjs') ? 1 : 0;
-  failed += run('local-data.mjs') ? 1 : 0;
-  failed += run('pages-and-themes.mjs', '6', data) ? 1 : 0;
-  failed += run('leaks-overlays.mjs') ? 1 : 0;
-  failed += run('timed-pause.mjs') ? 1 : 0;
-  failed += run('release-1-4-3.mjs') ? 1 : 0;
-  failed += run('release-1-4-4.mjs') ? 1 : 0;
-  failed += run('release-1-4-6.mjs') ? 1 : 0;
-  failed += run('accessibility.mjs') ? 1 : 0;
-  failed += run('crash-recovery.mjs', data) ? 1 : 0; // last: it crashes processes on purpose
+  failed += await step('signin-windows.mjs', shots) ? 1 : 0; // first: needs the sign-in page
+  failed += await step('features.mjs', shots, data) ? 1 : 0;
+  failed += await step('quick-view.mjs') ? 1 : 0;
+  failed += await step('local-data.mjs') ? 1 : 0;
+  failed += await step('pages-and-themes.mjs', '6', data) ? 1 : 0;
+  failed += await step('leaks-overlays.mjs') ? 1 : 0;
+  failed += await step('timed-pause.mjs') ? 1 : 0;
+  failed += await step('release-1-4-3.mjs') ? 1 : 0;
+  failed += await step('release-1-4-4.mjs') ? 1 : 0;
+  failed += await step('release-1-4-6.mjs') ? 1 : 0;
+  failed += await step('accessibility.mjs') ? 1 : 0;
+  failed += await step('crash-recovery.mjs', data) ? 1 : 0; // last: it crashes processes on purpose
+  await finish(PORT);
 } catch (e) {
   console.error(e.message);
   failed++;

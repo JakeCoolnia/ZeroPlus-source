@@ -68,7 +68,7 @@ const mix = (a, b, k) => a + (b - a) * k;
 function drawPixels(size, { badge = false } = {}) {
   const px = Buffer.alloc(size * size * 4);
   const r = size * 0.22; // corner radius
-  const bolt = BOLT.map(([x, y]) => [x * size, y * size]);
+  const bolt = BOLT.map(([x, y]) => /** @type {[number, number]} */ ([x * size, y * size]));
   // Keep the yellow outline visible at tray sizes.
   const stroke = Math.max(size * 0.045, 1.5);
   const S = size <= 64 ? 10 : 6; // heavy supersampling for crisp, smooth edges

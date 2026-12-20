@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startMockEero, CODE } from '../mock-eero/server.mjs';
+import { COVERAGE_DIR, snapshot, finish } from './coverage.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -28,6 +29,8 @@ const exe = packaged ? path.join(root, 'release', 'win-unpacked', 'ZeroPlus.exe'
 // again, which made long runs slow and look like a leak. Test copies only.
 const KEEP_DRAWING = '--disable-features=CalculateNativeWinOcclusion';
 const app = spawn(exe, packaged ? [`--remote-debugging-port=${PORT}`, KEEP_DRAWING] : ['.', `--remote-debugging-port=${PORT}`, KEEP_DRAWING], { cwd: root, env, stdio: 'ignore' });
+// Coverage runs save what the windows ran every 20 s (nothing happens otherwise).
+const covTimer = COVERAGE_DIR ? setInterval(() => snapshot(PORT), 20_000) : null;
 const ctl = (what, body) => fetch(`${mock.url}/__mock/${what}`, { method: 'POST', body: JSON.stringify(body ?? {}) }).then((r) => r.json());
 const mockLog = () => fetch(`${mock.url}/__mock/log`).then((r) => r.json());
 
@@ -306,8 +309,19 @@ try {
   const big = await c.run(`${H}
     await closeAll(); await nav('Overview'); key('r', { ctrlKey: true }); await W(2500);
     const t0 = performance.now(); await nav('Devices');
-    await until(() => document.querySelectorAll('.dv-table tbody tr').length > 100, 15000);
+    await until(() => document.querySelectorAll('.dv-table tbody tr.clickable').length > 10, 15000);
     const ms = Math.round(performance.now() - t0);
+    // 1.4.7: only the rows near the visible part are drawn; scrolling draws the rest.
+    const all = Number(document.querySelector('.dv-table')?.getAttribute('aria-rowcount') ?? 0) - 1;
+    const drawn = document.querySelectorAll('.dv-table tbody tr.clickable').length;
+    const content = document.querySelector('.content');
+    const scrollH = content.scrollHeight;
+    content.scrollTop = content.scrollHeight; await W(600);
+    const rowsNow = [...document.querySelectorAll('.dv-table tbody tr.clickable')];
+    const lastRow = rowsNow.at(-1);
+    const lastVisible = !!lastRow && lastRow.getBoundingClientRect().bottom <= content.getBoundingClientRect().bottom + 2 && lastRow.getBoundingClientRect().bottom > content.getBoundingClientRect().top;
+    const atEnd = { drawn: rowsNow.length, lastIndex: Number(lastRow?.getAttribute('aria-rowindex') ?? 0), lastVisible };
+    content.scrollTop = 0; await W(400);
     const tile = [...document.querySelectorAll('.dv-tile')].map(x => x.innerText.replace(/\\s+/g, ' '));
     const search = document.querySelector('.dv-search input, input[type=search], .page input[placeholder*="Search"]');
     if (search) { set(search, 'Test device 500'); await W(800); }
@@ -315,8 +329,9 @@ try {
     if (search) { set(search, ''); await W(400); }
     const m = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
     for (const l of ['Overview', 'Network map', 'Signal', 'Activity', 'Devices']) await nav(l);
-    return { ms, tile, filtered, heapMB: m, errors: errorsOnPage() };`);
+    return { ms, all, drawn, scrollH, atEnd, tile, filtered, heapMB: m, errors: errorsOnPage() };`);
   check('500 devices: the Devices page loads in under 4 s and search finds one device', big.ms < 4000 && big.filtered === 1 && big.errors === 0, big);
+  check('…only the rows on screen are drawn, and scrolling to the bottom reaches the last device', big.all > 300 && big.drawn < 120 && big.atEnd.drawn < 120 && big.atEnd.lastIndex === big.all + 1 && big.atEnd.lastVisible, big);
 
   // 7. Sign out ends the session with eero and removes the saved sign-in.
   const out = await c.run(`${H} await closeAll(); document.querySelector('button[title="Sign out"]')?.click(); await W(400);
@@ -330,6 +345,8 @@ try {
 } catch (e) {
   check('The run finished', false, e.message);
 } finally {
+  clearInterval(covTimer);
+  await finish(PORT);
   c?.ws.close();
   app.kill();
   await wait(1500);

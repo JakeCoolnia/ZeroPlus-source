@@ -6,13 +6,17 @@
 //
 // Usage: node --no-warnings test/soak/soak.mjs [--hours 8] [--minutes 20] [--dev]
 // Writes test/soak/output/soak-<time>.csv and prints a summary (exit code 1 if it found a problem).
+// It also takes two heap snapshots of the background process (halfway and at the end, kept in the
+// output folder for DevTools) and lists what grew between them, and reads the background process's
+// own minute-by-minute JavaScript memory log to tell JS growth apart from Chromium's.
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, appendFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, appendFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startMockEero, CODE } from '../mock-eero/server.mjs';
+import { heapDiff, formatDiff } from './heap-diff.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -26,10 +30,12 @@ const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const outDir = path.join(here, 'output');
 mkdirSync(outDir, { recursive: true });
 const csv = path.join(outDir, `soak-${stamp}.csv`);
+// Heap snapshots are big (tens of MB each): keep only this run's.
+for (const old of readdirSync(outDir)) if (old.endsWith('.heapsnapshot')) rmSync(path.join(outDir, old), { force: true });
 
 const mock = await startMockEero({ latencyMs: 40 });
 const data = mkdtempSync(path.join(os.tmpdir(), 'zeroplus-soak-'));
-const env = { ...process.env, ZEROPLUS_DATA_DIR: data, ZEROPLUS_EERO_API: mock.url };
+const env = { ...process.env, ZEROPLUS_DATA_DIR: data, ZEROPLUS_EERO_API: mock.url, ZEROPLUS_HEAP_LOG: '1' };
 delete env.VITE_DEV_SERVER_URL;
 const exe = dev ? createRequire(import.meta.url)('electron') : path.join(root, 'release', 'win-unpacked', 'ZeroPlus.exe');
 if (!existsSync(exe)) { console.error(`Not found: ${exe}. Build it first (npx electron-builder --win --dir).`); process.exit(2); }
@@ -85,6 +91,16 @@ async function sample(min) {
   console.log(`[${String(min).padStart(4)} min] ${s.n} processes · ${s.priv.toFixed(0)} MB private · ${s.handles} handles · ${s.threads} threads · CPU ${s.cpu.toFixed(0)} s · window ${s.window ? 'open' : 'freed'}`);
 }
 
+/** A heap snapshot of the background process, moved into the output folder. */
+async function heapSnapshot(label) {
+  const p = await mainWindow(); if (!p) return null;
+  const file = await evalIn(p, `const r = await window.meshdeck.test.heapSnapshot(); window.close(); return r.ok ? r.data : null;`, 180_000).catch(() => null);
+  if (!file || !existsSync(file)) return null;
+  const to = path.join(outDir, `soak-${stamp}-${label}.heapsnapshot`);
+  renameSync(file, to);
+  return to;
+}
+
 // ---------- the scenario ----------
 const events = [];
 const note = (t) => { events.push(`${new Date().toISOString().slice(11, 19)} ${t}`); };
@@ -127,6 +143,8 @@ let updates = 0;
 
 const start = Date.now();
 let ok = true;
+let snapHalf = null;
+let snapEnd = null;
 const problems = [];
 try {
   await wait(8000);
@@ -148,9 +166,11 @@ try {
       nextAction = Date.now() + (minutes <= 30 ? 90_000 : 10 * 60_000);
     }
     if (Date.now() >= nextSample) { await sample(Math.round((Date.now() - start) / 60_000)); nextSample += SAMPLE_MS; }
+    if (!snapHalf && Date.now() - start >= (minutes * 60_000) / 2) { snapHalf = (await heapSnapshot('half')) ?? 'failed'; note('heap snapshot of the background process (halfway)'); }
     await wait(5_000);
   }
   await sample(Math.round((Date.now() - start) / 60_000));
+  snapEnd = await heapSnapshot('end');
 } catch (e) {
   problems.push(e.message); ok = false;
 }
@@ -172,6 +192,15 @@ const growth = { privateMBperHour: slope(half, 'priv'), handlesPerHour: slope(ha
 const cpuIdlePct = ((last.cpu - samples[0].cpu) / ((last.min - samples[0].min) * 60 || 1)) * 100;
 const errors = existsSync(path.join(data, 'errors.log')) ? readFileSync(path.join(data, 'errors.log'), 'utf8').trim().split(/\r?\n/).filter(Boolean) : [];
 const pausesLeft = existsSync(path.join(data, 'pauses.json')) ? JSON.parse(readFileSync(path.join(data, 'pauses.json'), 'utf8')).length : 0;
+// The background process's own JavaScript memory (ZEROPLUS_HEAP_LOG), minute by minute.
+const heapLog = existsSync(path.join(data, 'heap-log.jsonl')) ? readFileSync(path.join(data, 'heap-log.jsonl'), 'utf8').trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)) : [];
+const heapPts = heapLog.map((h) => ({ min: (h.t - start) / 60_000, heap: h.heap / 1048576 })).filter((h) => h.min >= minutes / 2);
+const heapTrend = slope(heapPts, 'heap');
+if (judged && heapTrend > 2) problems.push(`background JavaScript memory keeps growing: ${heapTrend.toFixed(2)} MB/hour over the second half`);
+let diffText = '';
+if (snapHalf && snapHalf !== 'failed' && snapEnd) {
+  try { diffText = formatDiff(heapDiff(snapHalf, snapEnd)); writeFileSync(csv.replace(/\.csv$/, '-heap-diff.txt'), `${diffText}\n`); } catch (e) { diffText = `Couldn’t compare the heap snapshots: ${e.message}`; }
+} else diffText = 'Heap snapshots: not taken (the window couldn’t be opened).';
 if (judged && growth.privateMBperHour > 10) problems.push(`memory keeps growing: ${growth.privateMBperHour.toFixed(1)} MB/hour over the second half`);
 if (judged && growth.handlesPerHour > 100) problems.push(`handles keep growing: ${growth.handlesPerHour.toFixed(0)}/hour over the second half`);
 if (judged && growth.threads > 20) problems.push(`threads grew by ${growth.threads} over the second half`);
@@ -182,6 +211,8 @@ if (pausesLeft) problems.push(`${pausesLeft} timed pause(s) never ended`);
 console.log(`\nSoak test: ${minutes} min, ${samples.length} samples → ${path.relative(root, csv)}`);
 console.log(`Memory ${warm.priv.toFixed(0)} → ${last.priv.toFixed(0)} MB private over the second half (trend ${growth.privateMBperHour >= 0 ? '+' : ''}${growth.privateMBperHour.toFixed(1)} MB/hour)${judged ? '' : ' · run under 2 hours: growth reported, not judged'}`);
 console.log(`Handles ${warm.handles} → ${last.handles} (trend ${growth.handlesPerHour.toFixed(0)}/hour) · threads ${warm.threads} → ${last.threads} · average CPU ${cpuIdlePct.toFixed(2)}% of one core`);
+console.log(heapPts.length ? `Background JS heap ${heapPts[0].heap.toFixed(1)} → ${heapPts.at(-1).heap.toFixed(1)} MB over the second half (trend ${heapTrend >= 0 ? '+' : ''}${heapTrend.toFixed(2)} MB/hour)` : 'Background JS heap: no log');
+console.log(diffText);
 console.log(`Events:\n  ${events.join('\n  ')}`);
 if (errors.length) console.log(`errors.log:\n  ${errors.slice(-10).join('\n  ')}`);
 console.log(problems.length ? `\nPROBLEMS:\n  ${problems.join('\n  ')}` : '\nNo problems found.');

@@ -8,7 +8,7 @@ import { deviceName } from '../lib/format';
 import { useNotes } from '../lib/notes';
 import { requestFocus } from '../lib/focus';
 import { resolveTheme } from '../lib/theme';
-import { useWake } from '../pages/Devices';
+import { useWake } from '../lib/wake';
 import { NAV } from '../App';
 import { cx } from './ui';
 

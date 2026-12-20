@@ -17,6 +17,16 @@ export const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'changed', 'fixed'];
 
 export const RELEASES: Release[] = [
   {
+    version: '1.4.7',
+    date: '2026-12-20',
+    headline: 'Faster with big networks',
+    changes: [
+      { kind: 'improved', title: 'Faster with big networks', detail: 'The device list only draws the devices on screen and fills in the rest as you scroll, so networks with hundreds of devices open and scroll smoothly and use less memory.' },
+      { kind: 'fixed', title: 'Easier to read buttons in the light theme', detail: 'Blue buttons no longer get lighter when you point at them in the light theme, which made their white text hard to read.' },
+      { kind: 'improved', title: 'Better testing behind the scenes', detail: 'Every build now gets a report of which parts of Zero+ the tests reach, type checks for the background part of the app, and memory snapshots during the overnight test, so problems get caught sooner.' },
+    ],
+  },
+  {
     version: '1.4.6',
     date: '2026-12-18',
     headline: 'Buttons on new-device alerts and a scheduled eero restart',

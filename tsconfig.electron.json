@@ -1,0 +1,18 @@
+// Type checks the background process (electron/*.cjs) without changing it: JSDoc notes give the
+// types. Part of `npm run build` and `npm run typecheck`. Not strict yet (see the 1.4.7 notes).
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "allowJs": true,
+    "checkJs": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["electron/**/*.cjs"]
+}

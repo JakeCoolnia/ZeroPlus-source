@@ -301,6 +301,8 @@ svg.brand-mark { display: block; flex-shrink: 0; background: none; border-radius
 .btn-sm.btn-icon { width: 30px; }
 .btn-primary { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 100%, white 8%), var(--accent)); border-color: transparent; color: var(--accent-ink); box-shadow: 0 8px 22px -10px var(--accent); }
 .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, white 12%); border-color: transparent; }
+/* Light theme: white text on the accent, so hovering darkens it (lightening dropped the text below 4.5:1). */
+[data-theme='light'] .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black 12%); }
 .btn-ghost { background: transparent; border-color: transparent; color: var(--text-2); }
 .btn-ghost:hover:not(:disabled) { background: var(--hover-2); border-color: transparent; color: var(--text); }
 .btn-danger { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); color: var(--danger-text); }
@@ -1238,3 +1240,6 @@ button.quick-row { cursor: pointer; }
 /* A device with a note of yours: a small icon after its name (the note shows on hover) */
 .dv-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .dv-note-icon { display: inline-flex; color: var(--muted); flex-shrink: 0; }
+
+/* Spacer rows standing in for device rows that aren't drawn (big networks). */
+.dv-spacer td { padding: 0 !important; border: 0 !important; }

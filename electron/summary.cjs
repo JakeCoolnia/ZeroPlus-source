@@ -14,6 +14,9 @@ const ts = (v) => (typeof v === 'number' ? v : Date.parse(v));
  * { outages, speedlog, timeline, eerolog, planDown, now } → summary for the 7 days before `now`.
  * `enoughData` is false until Zero+ has been watching for at least a day of the week.
  */
+/**
+ * @param {{ outages?: any[], speedlog?: any[], timeline?: { devices?: Record<string, any> }, eerolog?: any[], planDown?: number, now?: number }} [data]
+ */
 function weeklySummary({ outages = [], speedlog = [], timeline = {}, eerolog = [], planDown = 0, now = Date.now() } = {}) {
   const to = now;
   const from = now - WEEK;
@@ -98,7 +101,7 @@ function weekKey(date = new Date()) {
   const day = d.getUTCDay() || 7;
   d.setUTCDate(d.getUTCDate() + 4 - day);
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  const week = Math.ceil(((d - yearStart) / DAY + 1) / 7);
+  const week = Math.ceil(((d.getTime() - yearStart.getTime()) / DAY + 1) / 7);
   return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 

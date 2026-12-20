@@ -2,6 +2,20 @@
 
 All notable changes to Zero+ are listed here. Versions follow [semantic versioning](https://semver.org/). Download any version from the [Releases page](https://github.com/JakeCoolnia/ZeroPlus/releases); installed copies update themselves.
 
+## [1.4.7] - 2026-12-20
+
+### Changed
+- ⚡ **Big networks**: the device list draws only the rows near the visible part of the page (over 120 devices) and fills in the rest as you scroll, with spacer rows keeping the scroll bar true to the full list. Screen readers get the full row count (`aria-rowcount`/`aria-rowindex`). Smaller lists are drawn in full as before.
+- The Devices and Account pages load on demand like the other pages, so less code is read at startup. Measured: no change to how fast the signed-in Overview appears (about 400 ms either way). The sign-in page stays built in, since loading it on demand made it about 300 ms slower to appear.
+
+### Fixed
+- Light theme: primary buttons darken on hover instead of lightening, which dropped their white text below 4.5:1 contrast (found by the accessibility check).
+
+### Internal
+- `npm run coverage`: one coverage report (unit, end-to-end and fake eero tests) of `src/` and `electron/`, through `NODE_V8_COVERAGE` for the background process and DevTools for each window.
+- The background process (`electron/*.cjs`) is type-checked from JSDoc (`tsconfig.electron.json`), as part of `npm run build`, `npm run typecheck` and CI.
+- The soak test takes heap snapshots of the background process halfway and at the end, lists what grew (`test/soak/heap-diff.mjs`), and tracks its JavaScript memory minute by minute.
+
 ## [1.4.6] - 2026-12-18
 
 ### Added
