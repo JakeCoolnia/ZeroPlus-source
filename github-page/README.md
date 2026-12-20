@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" alt="Zero+ Overview page" width="92%">
+  <img src="docs/showcase.gif" alt="A short tour of Zero+: the Overview, Devices, network map and troubleshooting pages" width="92%">
 </p>
 
 > [!NOTE]
