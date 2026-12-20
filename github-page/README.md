@@ -119,7 +119,7 @@ Click a page below to see what it does.
 <img src="docs/screenshots/devices.png" alt="Devices page" width="100%">
 
 - **Summary tiles** for online, Wi‑Fi (with a 2.4 / 5 / 6 GHz breakdown), wired and paused devices. Click one to filter the list
-- **Search** by name, IP, MAC address, maker, eero, profile or your note, and filter by online, offline, guest or blocked
+- **Search** by name, IP, MAC address, maker, eero, profile or your note, and filter by online, offline, guest or blocked. Devices with a note show a small note icon: point at it to read the note
 - **Sort** by name, data used, signal or IP address, and **group by eero**
 - **Connection at a glance**: which eero each device uses, its signal, band and dBm, or wired
 - **Pause** any device's internet in one click, or **for 30 minutes, 1 hour, 2 hours or until 7 am** with a countdown. Zero+ turns it back on by itself, even with its window closed
@@ -171,7 +171,7 @@ Click a device to open its panel:
 </details>
 
 <details>
-<summary><b>📡 eeros</b>: each eero's status, light, placement and firmware</summary>
+<summary><b>📡 eeros</b>: each eero's status, light, placement, firmware and a restart schedule</summary>
 
 <br>
 
@@ -180,6 +180,7 @@ Click a device to open its panel:
 - Each eero's **model, firmware, status, connected devices** and how strongly it links to the mesh
 - **Status light** on or off, with **brightness**, and **Find my eero** to make it blink
 - **Rename**, **restart** or **remove** an eero, and run a **placement test**
+- **Scheduled restart**: restart every eero each day or once a week at a time you pick. Five minutes before, an alert lets you skip it, and Zero+ tells you how long they took to come back (or which one didn't). It never restarts during an eeroOS update
 - **Ethernet port** details and **firmware history**
 </details>
 
@@ -313,7 +314,7 @@ Every setting explains when to change it, what to watch out for, and what Zero+ 
 |---|---|
 | 🌐 Internet down / back | Your internet drops or comes back (works even when eero's servers can't be reached) |
 | 📡 eero offline / back | An eero stops responding or comes back |
-| 🆕 New device | A device joins your network for the first time |
+| 🆕 New device | A device joins your network for the first time, with **Pause it** and **Show device** buttons (and **Unpause** if it was yours) |
 | 🏡 Arrived / left | A device you're watching comes home or leaves |
 | 🐢 Slow internet | A speed test comes in well below your plan |
 | ⬆️ eeroOS update | An update is ready, has finished, or didn't finish on an eero |
