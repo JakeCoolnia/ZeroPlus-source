@@ -12,7 +12,7 @@ Zero+ updates itself: if you already have it, this version downloads in the back
 ### 🔍 Check your download
 SHA-256 of `ZeroPlus-Setup-1.4.7.exe` (also shown next to the file below):
 ```
-SHA256_PLACEHOLDER
+56ec01ab0812246818a6dfdfd79198df5096f74f5ea1d1503052c5cbe2af0616
 ```
 In PowerShell, in the folder you downloaded to, run `Get-FileHash .\ZeroPlus-Setup-1.4.7.exe -Algorithm SHA256` and check it matches. If it doesn't, don't run the file. More in [Privacy and security](https://github.com/JakeCoolnia/ZeroPlus#️-privacy-and-security).
 
