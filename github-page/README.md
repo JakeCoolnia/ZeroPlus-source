@@ -59,7 +59,8 @@
     <td align="center" width="50%">🔐 <b>Private by design</b><br><sub>Encrypted sign-in, no Zero+ server, no tracking</sub></td>
   </tr>
   <tr>
-    <td align="center" colspan="2">🧪 <b>Demo mode</b><br><sub>Try every screen with a sample network first</sub></td>
+    <td align="center" width="50%">🔁 <b>Scheduled restart</b><br><sub>Restart every eero daily or weekly, with an alert first so you can skip it</sub></td>
+    <td align="center" width="50%">🧪 <b>Demo mode</b><br><sub>Try every screen with a sample network first</sub></td>
   </tr>
 </table>
 
@@ -124,6 +125,7 @@ Click a page below to see what it does.
 - **Connection at a glance**: which eero each device uses, its signal, band and dBm, or wired
 - **Pause** any device's internet in one click, or **for 30 minutes, 1 hour, 2 hours or until 7 am** with a countdown. Zero+ turns it back on by itself, even with its window closed
 - **Live speeds**: real-time download and upload rates per device
+- **Smooth with big networks**: the list only draws the devices on screen, so hundreds of devices open and scroll quickly
 - **Right-click** any device to pause it, find it on the map, copy its IP or MAC, or block it. Every change has an **Undo** button
 
 <img src="docs/screenshots/timed-pause.png" alt="Right-click menu with timed pauses" width="100%">
